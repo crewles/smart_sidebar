@@ -3,15 +3,33 @@ const list = document.getElementById('site-list');
 async function render() {
   const { sites = [] } = await browser.storage.local.get('sites');
   list.innerHTML = '';
+
   if (!sites.length) {
-    list.innerHTML = '<p style="color:#888">No saved sites.</p>';
+    const p = document.createElement('p');
+    p.style.color = '#888';
+    p.textContent = 'No saved sites.';
+    list.appendChild(p);
     return;
   }
+
   sites.forEach(s => {
     const row = document.createElement('div');
     row.className = 'row';
-    row.innerHTML = `<img src="${s.faviconUrl || ''}" onerror="this.style.visibility='hidden'">
-      <div class="name">${s.name}<div class="url">${s.url}</div></div>`;
+
+    const img = document.createElement('img');
+    img.src = s.faviconUrl || '';
+    img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'name';
+    nameDiv.textContent = s.name;
+
+    const urlDiv = document.createElement('div');
+    urlDiv.className = 'url';
+    urlDiv.textContent = s.url;
+
+    nameDiv.appendChild(urlDiv);
+
     const btn = document.createElement('button');
     btn.textContent = 'Delete';
     btn.addEventListener('click', async () => {
@@ -23,6 +41,9 @@ async function render() {
       });
       render();
     });
+
+    row.appendChild(img);
+    row.appendChild(nameDiv);
     row.appendChild(btn);
     list.appendChild(row);
   });
