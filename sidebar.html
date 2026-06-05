@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Smart Sidebar</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; font-family: sans-serif; font-size: 13px; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid #ccc; align-items: center; }
+  header b { flex: 1; }
+  button { font: inherit; padding: 4px 8px; cursor: pointer; }
+  #rail { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid #ccc; }
+  .rail-item { position: relative; display: flex; align-items: center; gap: 4px; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; background: #f5f5f5; user-select: none; }
+  .rail-item.active { background: #d0e4ff; border-color: #4a90e2; }
+  .rail-item img { width: 16px; height: 16px; }
+  .rail-item .x { color: #c00; margin-left: 4px; }
+  /* Context menu */
+  .ctx-menu { position: fixed; z-index: 9999; background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); min-width: 160px; padding: 4px 0; }
+  .ctx-menu div { padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+  .ctx-menu div:hover { background: #f0f4ff; }
+  .ctx-menu hr { border: none; border-top: 1px solid #eee; margin: 3px 0; }
+  #frame-wrap { flex: 1; position: relative; }
+  iframe { width: 100%; height: 100%; border: 0; }
+  #empty { padding: 20px; text-align: center; color: #888; }
+  #add-form { display: none; padding: 8px; border-bottom: 1px solid #ccc; gap: 4px; flex-direction: column; }
+  #add-form.open { display: flex; }
+  #add-form input { padding: 4px; font: inherit; border: 1px solid #ccc; }
+  #add-form .row { display: flex; gap: 4px; }
+  #add-form .row button { flex: 1; }
+  #url-bar { padding: 4px 6px; font-size: 11px; color: #666; border-top: 1px solid #ccc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+  <header>
+    <b>Smart Sidebar</b>
+    <button id="add-btn">+ Add</button>
+    <button id="cur-btn" title="Open current tab">⊕ Current</button>
+    <button id="reload-btn">↻</button>
+    <button id="settings-btn">⚙</button>
+  </header>
+
+  <div id="add-form">
+    <input id="inp-name" placeholder="Name">
+    <input id="inp-url" placeholder="https://...">
+    <div class="row">
+      <button id="modal-confirm">Save</button>
+      <button id="modal-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <div id="rail"></div>
+
+  <div id="frame-wrap">
+    <div id="empty">No site selected. Click "+ Add" or "⊕ Current" to add one.</div>
+    <iframe id="site-frame" style="display:none"></iframe>
+  </div>
+
+  <div id="url-bar">No site</div>
+
+  <!-- Context menu -->
+  <div id="ctx-menu" class="ctx-menu" style="display:none">
+    <div id="ctx-open">Open</div>
+    <div id="ctx-open-tab">Open in new tab</div>
+    <hr>
+    <div id="ctx-rename">Rename</div>
+    <div id="ctx-remove" style="color:#c00">Remove</div>
+  </div>
+
+  <script src="sidebar.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Smart Sidebar — Settings</title>
+<style>
+  body { font-family: sans-serif; padding: 16px; font-size: 13px; }
+  h1 { font-size: 16px; margin-bottom: 12px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; }
+  .row img { width: 20px; height: 20px; }
+  .row .name { flex: 1; }
+  .row .url { color: #888; font-size: 11px; }
+  button { font: inherit; padding: 4px 10px; cursor: pointer; }
+  .danger { color: #c00; margin-top: 16px; }
+</style>
+</head>
+<body>
+  <h1>Smart Sidebar — Settings</h1>
+  <h2>Saved sites</h2>
+  <div id="site-list"></div>
+  <button class="danger" id="clear-all">Delete all sites</button>
+  <p style="margin-top:16px;color:#888;font-size:11px;">v1.0.0</p>
+  <script src="options.js"></script>
+</body>
+</html>
