@@ -2,9 +2,11 @@
 
 A Firefox extension that lets you open any website in the browser sidebar — including sites that normally block iframe embedding (like Railway, Vercel, Notion, etc.).
 
-![Firefox](https://img.shields.io/badge/Firefox-91%2B-orange?logo=firefox)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox%20Add--ons-Install-orange?logo=firefox)](https://addons.mozilla.org/firefox/addon/smart-sidebar/)
+![Firefox](https://img.shields.io/badge/Firefox-91%2B-FF7139?logo=firefox)
 ![Manifest V2](https://img.shields.io/badge/Manifest-V2-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
+
 
 ## Features
 
