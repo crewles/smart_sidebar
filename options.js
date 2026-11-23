@@ -1,58 +1,249 @@
+'use strict';
+
+const { normalizeUrl, getDefaultFaviconUrl, generateId } = globalThis.SmartSidebarUtils;
+
 const list = document.getElementById('site-list');
+const exportBtn = document.getElementById('export-btn');
+const importBtn = document.getElementById('import-btn');
+const importFile = document.getElementById('import-file');
+const clearAllBtn = document.getElementById('clear-all');
+const statusEl = document.getElementById('status');
+const versionEl = document.getElementById('version');
+
+let statusTimer = null;
+let clearConfirmTimer = null;
+let clearConfirmArmed = false;
+
+versionEl.textContent = `v${browser.runtime.getManifest().version}`;
+
+function showStatus(msg, isError = false) {
+  if (statusTimer) clearTimeout(statusTimer);
+  statusEl.textContent = msg;
+  statusEl.classList.toggle('error', isError);
+  statusEl.hidden = false;
+  statusTimer = setTimeout(() => {
+    statusEl.hidden = true;
+  }, 4000);
+}
+
+function resetClearConfirm() {
+  clearConfirmArmed = false;
+  if (clearConfirmTimer) {
+    clearTimeout(clearConfirmTimer);
+    clearConfirmTimer = null;
+  }
+  clearAllBtn.textContent = 'Delete all sites';
+  clearAllBtn.classList.remove('confirming');
+}
+
+function createFaviconElement(site) {
+  const wrap = document.createElement('span');
+  const fallback = () => {
+    const badge = document.createElement('span');
+    badge.className = 'favicon-fallback';
+    badge.textContent = (site.name || '?').trim().charAt(0) || '?';
+    wrap.replaceChildren(badge);
+  };
+
+  if (!site.faviconUrl || site.faviconUrl.startsWith('https://www.google.com/s2/favicons')) {
+    const defaultUrl = getDefaultFaviconUrl(site.url);
+    if (!defaultUrl) {
+      fallback();
+      return wrap;
+    }
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = defaultUrl;
+    img.addEventListener('error', fallback, { once: true });
+    wrap.appendChild(img);
+    return wrap;
+  }
+
+  const img = document.createElement('img');
+  img.alt = '';
+  img.src = site.faviconUrl;
+  img.addEventListener('error', fallback, { once: true });
+  wrap.appendChild(img);
+  return wrap;
+}
 
 async function render() {
   const { sites = [] } = await browser.storage.local.get('sites');
-  list.innerHTML = '';
+  const safeSites = Array.isArray(sites) ? sites : [];
 
-  if (!sites.length) {
+  exportBtn.disabled = safeSites.length === 0;
+  clearAllBtn.disabled = safeSites.length === 0;
+  if (safeSites.length === 0) resetClearConfirm();
+
+  if (!safeSites.length) {
     const p = document.createElement('p');
-    p.style.color = '#888';
+    p.className = 'empty-msg';
     p.textContent = 'No saved sites.';
-    list.appendChild(p);
+    list.replaceChildren(p);
     return;
   }
 
-  sites.forEach(s => {
+  const rows = [];
+  for (const s of safeSites) {
     const row = document.createElement('div');
     row.className = 'row';
 
-    const img = document.createElement('img');
-    img.src = s.faviconUrl || '';
-    img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+    const iconWrap = createFaviconElement(s);
 
-    const nameDiv = document.createElement('div');
-    nameDiv.className = 'name';
-    nameDiv.textContent = s.name;
+    const info = document.createElement('div');
+    info.className = 'info';
+
+    const nameLine = document.createElement('div');
+    nameLine.className = 'name-line';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = s.name;
+    nameLine.appendChild(nameSpan);
+
+    if (s.mobile) {
+      const badge = document.createElement('span');
+      badge.className = 'mobile-badge';
+      badge.textContent = 'Mobile';
+      nameLine.appendChild(badge);
+    }
 
     const urlDiv = document.createElement('div');
     urlDiv.className = 'url';
     urlDiv.textContent = s.url;
 
-    nameDiv.appendChild(urlDiv);
+    info.append(nameLine, urlDiv);
 
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.textContent = 'Delete';
     btn.addEventListener('click', async () => {
-      const { sites = [], activeId } = await browser.storage.local.get(['sites', 'activeId']);
-      const newSites = sites.filter(x => x.id !== s.id);
+      const res = await browser.storage.local.get(['sites', 'activeId']);
+      const currentSites = Array.isArray(res.sites) ? res.sites : [];
+      const newSites = currentSites.filter(x => x.id !== s.id);
       await browser.storage.local.set({
         sites: newSites,
-        activeId: activeId === s.id ? null : activeId
+        activeId: res.activeId === s.id ? null : res.activeId
       });
+      showStatus(`Deleted "${s.name}".`);
       render();
     });
 
-    row.appendChild(img);
-    row.appendChild(nameDiv);
-    row.appendChild(btn);
-    list.appendChild(row);
-  });
+    row.append(iconWrap, info, btn);
+    rows.push(row);
+  }
+
+  list.replaceChildren(...rows);
 }
 
-document.getElementById('clear-all').addEventListener('click', async () => {
-  if (!confirm('Delete all sites?')) return;
+clearAllBtn.addEventListener('click', async () => {
+  if (!clearConfirmArmed) {
+    clearConfirmArmed = true;
+    clearAllBtn.textContent = 'Click again to confirm';
+    clearAllBtn.classList.add('confirming');
+    clearConfirmTimer = setTimeout(resetClearConfirm, 4000);
+    return;
+  }
+
+  resetClearConfirm();
   await browser.storage.local.set({ sites: [], activeId: null });
+  showStatus('All saved sites deleted.');
   render();
+});
+
+exportBtn.addEventListener('click', async () => {
+  const { sites = [] } = await browser.storage.local.get('sites');
+  const payload = JSON.stringify(sites, null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const blobUrl = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = 'smart-sidebar-backup.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(blobUrl);
+
+  showStatus(`Exported ${sites.length} site(s).`);
+});
+
+importBtn.addEventListener('click', () => {
+  importFile.value = '';
+  importFile.click();
+});
+
+importFile.addEventListener('change', async () => {
+  const file = importFile.files && importFile.files[0];
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    if (!Array.isArray(parsed)) {
+      showStatus('Invalid backup file: expected a JSON array.', true);
+      return;
+    }
+
+    const res = await browser.storage.local.get('sites');
+    const existing = Array.isArray(res.sites) ? res.sites : [];
+    const seenUrls = new Set(existing.map(s => s && s.url).filter(Boolean));
+
+    let added = 0;
+    let skipped = 0;
+
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') {
+        skipped++;
+        continue;
+      }
+      const url = normalizeUrl(item.url);
+      if (!url) {
+        skipped++;
+        continue;
+      }
+      if (seenUrls.has(url)) {
+        skipped++;
+        continue;
+      }
+
+      let hostname = url;
+      try {
+        hostname = new URL(url).hostname;
+      } catch {
+        // Fallback already set
+      }
+
+      const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : hostname;
+      const faviconUrl =
+        typeof item.faviconUrl === 'string' &&
+        /^(https?|data):/i.test(item.faviconUrl) &&
+        !item.faviconUrl.startsWith('https://www.google.com/s2/favicons')
+          ? item.faviconUrl
+          : getDefaultFaviconUrl(url);
+
+      existing.push({
+        id: generateId(),
+        name,
+        url,
+        faviconUrl,
+        mobile: Boolean(item.mobile)
+      });
+      seenUrls.add(url);
+      added++;
+    }
+
+    await browser.storage.local.set({ sites: existing });
+    render();
+    showStatus(`Imported ${added} site(s)${skipped ? `, skipped ${skipped}` : ''}.`);
+  } catch {
+    showStatus('Failed to parse JSON backup file.', true);
+  }
+});
+
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.sites) {
+    render();
+  }
 });
 
 render();

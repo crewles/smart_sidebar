@@ -1,6 +1,8 @@
 # Build output
 *.xpi
 *.zip
+web-ext-artifacts/
+node_modules/
 
 # OS
 .DS_Store
