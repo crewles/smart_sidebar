@@ -1,6 +1,14 @@
 'use strict';
 
-const { normalizeUrl, getDefaultFaviconUrl, generateId } = globalThis.SmartSidebarUtils;
+const {
+  normalizeUrl,
+  extractHostname,
+  isGoogleFaviconUrl,
+  sanitizeFaviconUrl,
+  generateId
+} = globalThis.SmartSidebarUtils;
+
+const MAX_ALIVE_FRAMES = 8;
 
 let sites = [];
 let activeId = null;
@@ -9,9 +17,11 @@ let editingId = null;
 let draggedId = null;
 let toastTimer = null;
 let pendingUndo = null;
+let inFlightSaves = 0;
 
-// Keep-alive map of siteId -> HTMLIFrameElement
+// Keep-alive LRU map of siteId -> HTMLIFrameElement
 const frames = new Map();
+const failedFavicons = new Set();
 
 const rail = document.getElementById('rail');
 const frameWrap = document.getElementById('frame-wrap');
@@ -71,11 +81,8 @@ function migrateSites(rawSites) {
   const migrated = (Array.isArray(rawSites) ? rawSites : []).map(s => {
     if (!s || typeof s !== 'object') return s;
     const next = { ...s };
-    if (
-      typeof next.faviconUrl !== 'string' ||
-      next.faviconUrl.startsWith('https://www.google.com/s2/favicons')
-    ) {
-      next.faviconUrl = getDefaultFaviconUrl(next.url);
+    if (typeof next.faviconUrl !== 'string' || isGoogleFaviconUrl(next.faviconUrl)) {
+      next.faviconUrl = sanitizeFaviconUrl(next.faviconUrl, next.url);
       changed = true;
     }
     if (typeof next.mobile !== 'boolean') {
@@ -88,17 +95,36 @@ function migrateSites(rawSites) {
 }
 
 async function load() {
-  const r = await browser.storage.local.get(['sites', 'activeId']);
-  const { migrated, changed } = migrateSites(r.sites);
-  sites = migrated;
-  activeId = r.activeId || null;
-  if (changed) {
-    await browser.storage.local.set({ sites });
+  try {
+    const r = await browser.storage.local.get(['sites', 'activeId']);
+    const { migrated, changed } = migrateSites(r.sites);
+    sites = migrated;
+    activeId = r.activeId || null;
+    if (changed) {
+      await save();
+    }
+  } catch (err) {
+    console.error(err);
   }
 }
 
 async function save() {
-  await browser.storage.local.set({ sites, activeId });
+  inFlightSaves++;
+  try {
+    await browser.storage.local.set({ sites, activeId });
+  } catch (err) {
+    console.error(err);
+  } finally {
+    inFlightSaves--;
+  }
+}
+
+async function syncMobileHostsToBackground() {
+  try {
+    await browser.runtime.sendMessage({ type: 'syncMobileHosts', sites });
+  } catch {
+    // Background listener falls back to storage.onChanged
+  }
 }
 
 // --- Frame & toolbar state ---
@@ -175,7 +201,11 @@ function activate(id, persist = true) {
   }
 
   let frame = frames.get(id);
-  if (!frame) {
+  if (frame) {
+    // Touch LRU order
+    frames.delete(id);
+    frames.set(id, frame);
+  } else {
     frame = document.createElement('iframe');
     frame.className = 'site-frame';
     frame.title = s.name;
@@ -184,6 +214,19 @@ function activate(id, persist = true) {
     frames.set(id, frame);
   }
   frame.style.display = 'block';
+
+  // Evict least-recently-used frames beyond cap
+  while (frames.size > MAX_ALIVE_FRAMES) {
+    let evicted = false;
+    for (const candidateId of frames.keys()) {
+      if (candidateId !== id) {
+        destroyFrame(candidateId);
+        evicted = true;
+        break;
+      }
+    }
+    if (!evicted) break;
+  }
 
   updateToolbarState();
   if (persist) {
@@ -238,6 +281,9 @@ function showCtxMenu(e, siteId) {
   const y = Math.max(4, Math.min(e.clientY, window.innerHeight - ctxMenu.offsetHeight - 4));
   ctxMenu.style.left = `${x}px`;
   ctxMenu.style.top = `${y}px`;
+
+  const firstItem = ctxMenu.querySelector('.ctx-item:not(:disabled)');
+  if (firstItem) firstItem.focus();
 }
 
 function hideCtxMenu() {
@@ -246,6 +292,7 @@ function hideCtxMenu() {
 }
 
 document.addEventListener('click', hideCtxMenu);
+window.addEventListener('blur', hideCtxMenu);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     hideCtxMenu();
@@ -253,6 +300,17 @@ document.addEventListener('keydown', e => {
       closeForm();
     }
   }
+});
+
+ctxMenu.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const items = Array.from(ctxMenu.querySelectorAll('.ctx-item:not(:disabled)'));
+  if (!items.length) return;
+  e.preventDefault();
+  const idx = items.indexOf(document.activeElement);
+  const delta = e.key === 'ArrowDown' ? 1 : -1;
+  const nextIdx = idx === -1 ? 0 : (idx + delta + items.length) % items.length;
+  items[nextIdx].focus();
 });
 
 document.getElementById('ctx-open').addEventListener('click', () => {
@@ -275,13 +333,14 @@ document.getElementById('ctx-copy-url').addEventListener('click', async () => {
   }
 });
 
-ctxMobile.addEventListener('click', () => {
+ctxMobile.addEventListener('click', async () => {
   const s = sites.find(x => x.id === ctxTargetId);
   if (!s) return;
   s.mobile = !s.mobile;
-  save();
   updateToolbarState();
   render();
+  await save();
+  await syncMobileHostsToBackground();
   if (frames.has(s.id)) {
     reloadSite(s.id);
   }
@@ -314,7 +373,7 @@ function createFaviconElement(site) {
     wrap.replaceChildren(badge);
   };
 
-  if (!site.faviconUrl) {
+  if (!site.faviconUrl || failedFavicons.has(site.faviconUrl)) {
     fallback();
     return wrap;
   }
@@ -322,7 +381,14 @@ function createFaviconElement(site) {
   const img = document.createElement('img');
   img.alt = '';
   img.src = site.faviconUrl;
-  img.addEventListener('error', fallback, { once: true });
+  img.addEventListener(
+    'error',
+    () => {
+      failedFavicons.add(site.faviconUrl);
+      fallback();
+    },
+    { once: true }
+  );
   wrap.appendChild(img);
   return wrap;
 }
@@ -335,11 +401,14 @@ function render() {
     el.className = 'rail-item';
     if (s.id === activeId) el.classList.add('active');
     if (frames.has(s.id)) el.classList.add('loaded');
-    el.setAttribute('role', 'tab');
-    el.setAttribute('aria-selected', String(s.id === activeId));
-    el.tabIndex = 0;
     el.title = s.url;
     el.draggable = true;
+
+    const tabBtn = document.createElement('button');
+    tabBtn.type = 'button';
+    tabBtn.className = 'rail-tab';
+    tabBtn.setAttribute('role', 'tab');
+    tabBtn.setAttribute('aria-selected', String(s.id === activeId));
 
     const iconWrap = createFaviconElement(s);
 
@@ -347,15 +416,17 @@ function render() {
     name.className = 'rail-name';
     name.textContent = s.name;
 
-    el.append(iconWrap, name);
+    tabBtn.append(iconWrap, name);
 
     if (s.mobile) {
       const mTag = document.createElement('span');
       mTag.className = 'rail-mobile-tag';
       mTag.title = 'Mobile view enabled';
       mTag.textContent = '📱';
-      el.appendChild(mTag);
+      tabBtn.appendChild(mTag);
     }
+
+    tabBtn.addEventListener('click', () => activate(s.id));
 
     const x = document.createElement('button');
     x.type = 'button';
@@ -367,15 +438,8 @@ function render() {
       e.stopPropagation();
       removeSite(s.id);
     });
-    el.appendChild(x);
 
-    el.addEventListener('click', () => activate(s.id));
-    el.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        activate(s.id);
-      }
-    });
+    el.append(tabBtn, x);
     el.addEventListener('contextmenu', e => showCtxMenu(e, s.id));
 
     // Drag-and-drop reordering
@@ -421,6 +485,18 @@ function render() {
 
   rail.replaceChildren(...items);
 }
+
+rail.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const tabs = Array.from(rail.querySelectorAll('.rail-tab'));
+  if (!tabs.length) return;
+  const idx = tabs.indexOf(document.activeElement);
+  if (idx === -1) return;
+  e.preventDefault();
+  const delta = e.key === 'ArrowRight' ? 1 : -1;
+  const nextIdx = (idx + delta + tabs.length) % tabs.length;
+  tabs[nextIdx].focus();
+});
 
 // --- Add / Edit form ---
 function showFormError(msg) {
@@ -469,7 +545,7 @@ function openForm(site = null) {
 addBtn.addEventListener('click', () => openForm(null));
 modalCancel.addEventListener('click', closeForm);
 
-modalConfirm.addEventListener('click', () => {
+modalConfirm.addEventListener('click', async () => {
   clearFormError();
   const name = inpName.value.trim();
   const url = normalizeUrl(inpUrl.value);
@@ -497,12 +573,15 @@ modalConfirm.addEventListener('click', () => {
     s.url = url;
     s.mobile = inpMobile.checked;
     if (urlChanged) {
-      s.faviconUrl = getDefaultFaviconUrl(url);
+      s.faviconUrl = sanitizeFaviconUrl('', url);
     }
-    save();
     closeForm();
     updateToolbarState();
     render();
+    await save();
+    if (mobileChanged) {
+      await syncMobileHostsToBackground();
+    }
     if ((urlChanged || mobileChanged) && frames.has(s.id)) {
       reloadSite(s.id);
     }
@@ -514,10 +593,9 @@ modalConfirm.addEventListener('click', () => {
     id,
     name,
     url,
-    faviconUrl: getDefaultFaviconUrl(url),
+    faviconUrl: sanitizeFaviconUrl('', url),
     mobile: inpMobile.checked
   });
-  save();
   closeForm();
   activate(id);
 });
@@ -545,33 +623,24 @@ curBtn.addEventListener('click', async () => {
     return;
   }
 
-  let hostname = url;
-  try {
-    hostname = new URL(url).hostname;
-  } catch {
-    // Fallback already set
-  }
-
+  const hostname = extractHostname(url) || url;
   const name = (tab.title && tab.title.trim()) || hostname;
-  const faviconUrl =
-    typeof tab.favIconUrl === 'string' && /^(https?|data):/i.test(tab.favIconUrl)
-      ? tab.favIconUrl
-      : getDefaultFaviconUrl(url);
+  const faviconUrl = sanitizeFaviconUrl(tab.favIconUrl, url);
 
   const id = generateId();
   sites.push({ id, name, url, faviconUrl, mobile: false });
-  save();
   activate(id);
 });
 
-mobileBtn.addEventListener('click', () => {
+mobileBtn.addEventListener('click', async () => {
   if (!activeId) return;
   const s = sites.find(x => x.id === activeId);
   if (!s) return;
   s.mobile = !s.mobile;
-  save();
   updateToolbarState();
   render();
+  await save();
+  await syncMobileHostsToBackground();
   reloadSite(s.id);
 });
 
@@ -584,12 +653,7 @@ settingsBtn.addEventListener('click', () => {
 });
 
 homeBtn.addEventListener('click', () => {
-  if (!activeId) return;
-  const s = sites.find(x => x.id === activeId);
-  const f = frames.get(activeId);
-  if (s && f) {
-    f.src = s.url;
-  }
+  if (activeId) reloadSite(activeId);
 });
 
 openTabBtn.addEventListener('click', () => {
@@ -603,6 +667,7 @@ openTabBtn.addEventListener('click', () => {
 // --- Live storage sync (from options page or background context menu) ---
 browser.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || (!changes.sites && !changes.activeId)) return;
+  if (inFlightSaves > 0) return;
 
   const nextSites = changes.sites
     ? migrateSites(changes.sites.newValue).migrated
@@ -615,13 +680,16 @@ browser.storage.onChanged.addListener((changes, area) => {
   const activeSame = nextActiveId === activeId;
   if (sitesSame && activeSame) return;
 
-  // Unload frames for removed or URL-modified sites
+  // Unload or reload frames for removed, URL-modified, or mobile-toggled sites
   const nextMap = new Map(nextSites.map(s => [s.id, s]));
+  const mobileChangedIds = [];
   for (const [id] of frames) {
     const prev = sites.find(x => x.id === id);
     const next = nextMap.get(id);
     if (!next || (prev && prev.url !== next.url)) {
       destroyFrame(id);
+    } else if (prev && Boolean(prev.mobile) !== Boolean(next.mobile)) {
+      mobileChangedIds.push(id);
     }
   }
 
@@ -632,6 +700,10 @@ browser.storage.onChanged.addListener((changes, area) => {
   } else {
     clearActiveView();
     render();
+  }
+
+  for (const id of mobileChangedIds) {
+    reloadSite(id);
   }
 });
 

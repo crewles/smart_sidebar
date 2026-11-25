@@ -5,6 +5,11 @@
     /^(javascript|data|file|about|chrome|moz-extension|view-source|mailto|tel|blob|vbscript|ftp):/i;
   const HOST_WITH_PORT = /^[a-zA-Z0-9.-]+:\d+(?:[/?#]|$)/;
   const GENERIC_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+  const GOOGLE_FAVICON_RE =
+    /^https?:\/\/(?:www\.)?(?:google\.com\/s2\/favicons|t\d+\.gstatic\.com\/faviconV2)/i;
+  const SAFE_DATA_IMAGE_RE =
+    /^data:image\/(?:png|jpeg|jpg|gif|webp|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
+  const MAX_DATA_FAVICON_LENGTH = 32768;
 
   function normalizeUrl(raw) {
     if (typeof raw !== 'string') return null;
@@ -36,6 +41,15 @@
     }
   }
 
+  function extractHostname(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl) return '';
+    try {
+      return new URL(rawUrl).hostname.toLowerCase();
+    } catch {
+      return '';
+    }
+  }
+
   function getDefaultFaviconUrl(siteUrl) {
     if (typeof siteUrl !== 'string' || !siteUrl) return '';
     try {
@@ -47,6 +61,36 @@
     } catch {
       return '';
     }
+  }
+
+  function isGoogleFaviconUrl(url) {
+    return typeof url === 'string' && GOOGLE_FAVICON_RE.test(url.trim());
+  }
+
+  function sanitizeFaviconUrl(rawFaviconUrl, siteUrl) {
+    const fallback = getDefaultFaviconUrl(siteUrl);
+    if (typeof rawFaviconUrl !== 'string') return fallback;
+    const trimmed = rawFaviconUrl.trim();
+    if (!trimmed || isGoogleFaviconUrl(trimmed)) return fallback;
+
+    if (SAFE_DATA_IMAGE_RE.test(trimmed) && trimmed.length <= MAX_DATA_FAVICON_LENGTH) {
+      return trimmed;
+    }
+
+    try {
+      const parsedFav = new URL(trimmed);
+      const parsedSite = new URL(siteUrl);
+      if (
+        (parsedFav.protocol === 'http:' || parsedFav.protocol === 'https:') &&
+        parsedFav.origin === parsedSite.origin
+      ) {
+        return parsedFav.href;
+      }
+    } catch {
+      return fallback;
+    }
+
+    return fallback;
   }
 
   function stripFrameBlockingHeaders(responseHeaders) {
@@ -64,10 +108,16 @@
       if (name === 'content-security-policy' || name === 'content-security-policy-report-only') {
         if (typeof h.value === 'string') {
           const cleaned = h.value
-            .replace(/(?:^|;)\s*frame-ancestors\b[^;]*/gi, '')
-            .replace(/^\s*;\s*/, '')
-            .replace(/\s*;\s*$/, '')
-            .trim();
+            .split(',')
+            .map(policy =>
+              policy
+                .replace(/(?:^|;)\s*frame-ancestors(?=\s|;|$)[^;]*/gi, '')
+                .replace(/^\s*;\s*/, '')
+                .replace(/\s*;\s*$/, '')
+                .trim()
+            )
+            .filter(Boolean)
+            .join(', ');
           if (!cleaned) {
             continue;
           }
@@ -83,23 +133,31 @@
   }
 
   function isSidebarRequest(details, extensionOrigin) {
-    if (!details || details.tabId !== -1 || !extensionOrigin) {
+    if (!details || details.tabId !== -1 || typeof extensionOrigin !== 'string' || !extensionOrigin) {
       return false;
     }
+    const prefix = extensionOrigin.endsWith('/') ? extensionOrigin : `${extensionOrigin}/`;
     if (Array.isArray(details.frameAncestors) && details.frameAncestors.length > 0) {
       const top = details.frameAncestors[details.frameAncestors.length - 1];
-      return Boolean(top && typeof top.url === 'string' && top.url.startsWith(extensionOrigin));
+      return Boolean(top && typeof top.url === 'string' && top.url.startsWith(prefix));
     }
-    return typeof details.documentUrl === 'string' && details.documentUrl.startsWith(extensionOrigin);
+    return typeof details.documentUrl === 'string' && details.documentUrl.startsWith(prefix);
   }
 
-  function extractHostname(rawUrl) {
-    if (typeof rawUrl !== 'string' || !rawUrl) return '';
-    try {
-      return new URL(rawUrl).hostname.toLowerCase();
-    } catch {
-      return '';
+  function normalizeBaseHost(host) {
+    const stripped = host.replace(/^(?:www|m)\./, '');
+    return stripped.includes('.') ? stripped : host;
+  }
+
+  function hostMatchesMobile(host, mobileHosts) {
+    if (!host) return false;
+    if (mobileHosts.has(host)) return true;
+    const candidateBase = normalizeBaseHost(host);
+    for (const mobileHost of mobileHosts) {
+      if (host.endsWith(`.${mobileHost}`)) return true;
+      if (candidateBase === normalizeBaseHost(mobileHost)) return true;
     }
+    return false;
   }
 
   function isMobileTarget(details, mobileHosts) {
@@ -107,13 +165,13 @@
       return false;
     }
     const reqHost = extractHostname(details.url);
-    if (reqHost && mobileHosts.has(reqHost)) {
+    if (hostMatchesMobile(reqHost, mobileHosts)) {
       return true;
     }
     if (Array.isArray(details.frameAncestors)) {
       for (const ancestor of details.frameAncestors) {
         const ancestorHost = extractHostname(ancestor && ancestor.url);
-        if (ancestorHost && mobileHosts.has(ancestorHost)) {
+        if (hostMatchesMobile(ancestorHost, mobileHosts)) {
           return true;
         }
       }
@@ -130,7 +188,10 @@
 
   const SmartSidebarUtils = {
     normalizeUrl,
+    extractHostname,
     getDefaultFaviconUrl,
+    isGoogleFaviconUrl,
+    sanitizeFaviconUrl,
     stripFrameBlockingHeaders,
     isSidebarRequest,
     isMobileTarget,

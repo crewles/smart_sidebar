@@ -1,6 +1,14 @@
 'use strict';
 
-const { normalizeUrl, getDefaultFaviconUrl, generateId } = globalThis.SmartSidebarUtils;
+const {
+  normalizeUrl,
+  extractHostname,
+  isGoogleFaviconUrl,
+  sanitizeFaviconUrl,
+  generateId
+} = globalThis.SmartSidebarUtils;
+
+const MAX_IMPORT_BYTES = 1024 * 1024;
 
 const list = document.getElementById('site-list');
 const exportBtn = document.getElementById('export-btn');
@@ -10,9 +18,12 @@ const clearAllBtn = document.getElementById('clear-all');
 const statusEl = document.getElementById('status');
 const versionEl = document.getElementById('version');
 
+const failedFavicons = new Set();
+
 let statusTimer = null;
 let clearConfirmTimer = null;
 let clearConfirmArmed = false;
+let renderSeq = 0;
 
 versionEl.textContent = `v${browser.runtime.getManifest().version}`;
 
@@ -45,94 +56,103 @@ function createFaviconElement(site) {
     wrap.replaceChildren(badge);
   };
 
-  if (!site.faviconUrl || site.faviconUrl.startsWith('https://www.google.com/s2/favicons')) {
-    const defaultUrl = getDefaultFaviconUrl(site.url);
-    if (!defaultUrl) {
-      fallback();
-      return wrap;
-    }
-    const img = document.createElement('img');
-    img.alt = '';
-    img.src = defaultUrl;
-    img.addEventListener('error', fallback, { once: true });
-    wrap.appendChild(img);
+  const faviconUrl =
+    !site.faviconUrl || isGoogleFaviconUrl(site.faviconUrl)
+      ? sanitizeFaviconUrl('', site.url)
+      : sanitizeFaviconUrl(site.faviconUrl, site.url);
+
+  if (!faviconUrl || failedFavicons.has(faviconUrl)) {
+    fallback();
     return wrap;
   }
 
   const img = document.createElement('img');
   img.alt = '';
-  img.src = site.faviconUrl;
-  img.addEventListener('error', fallback, { once: true });
+  img.src = faviconUrl;
+  img.addEventListener(
+    'error',
+    () => {
+      failedFavicons.add(faviconUrl);
+      fallback();
+    },
+    { once: true }
+  );
   wrap.appendChild(img);
   return wrap;
 }
 
 async function render() {
-  const { sites = [] } = await browser.storage.local.get('sites');
-  const safeSites = Array.isArray(sites) ? sites : [];
+  const seq = ++renderSeq;
+  try {
+    const { sites = [] } = await browser.storage.local.get('sites');
+    if (seq !== renderSeq) return;
 
-  exportBtn.disabled = safeSites.length === 0;
-  clearAllBtn.disabled = safeSites.length === 0;
-  if (safeSites.length === 0) resetClearConfirm();
+    const safeSites = Array.isArray(sites) ? sites : [];
 
-  if (!safeSites.length) {
-    const p = document.createElement('p');
-    p.className = 'empty-msg';
-    p.textContent = 'No saved sites.';
-    list.replaceChildren(p);
-    return;
-  }
+    exportBtn.disabled = safeSites.length === 0;
+    clearAllBtn.disabled = safeSites.length === 0;
+    if (safeSites.length === 0) resetClearConfirm();
 
-  const rows = [];
-  for (const s of safeSites) {
-    const row = document.createElement('div');
-    row.className = 'row';
-
-    const iconWrap = createFaviconElement(s);
-
-    const info = document.createElement('div');
-    info.className = 'info';
-
-    const nameLine = document.createElement('div');
-    nameLine.className = 'name-line';
-
-    const nameSpan = document.createElement('span');
-    nameSpan.textContent = s.name;
-    nameLine.appendChild(nameSpan);
-
-    if (s.mobile) {
-      const badge = document.createElement('span');
-      badge.className = 'mobile-badge';
-      badge.textContent = 'Mobile';
-      nameLine.appendChild(badge);
+    if (!safeSites.length) {
+      const p = document.createElement('p');
+      p.className = 'empty-msg';
+      p.textContent = 'No saved sites.';
+      list.replaceChildren(p);
+      return;
     }
 
-    const urlDiv = document.createElement('div');
-    urlDiv.className = 'url';
-    urlDiv.textContent = s.url;
+    const rows = [];
+    for (const s of safeSites) {
+      const row = document.createElement('div');
+      row.className = 'row';
 
-    info.append(nameLine, urlDiv);
+      const iconWrap = createFaviconElement(s);
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = 'Delete';
-    btn.addEventListener('click', async () => {
-      const res = await browser.storage.local.get(['sites', 'activeId']);
-      const currentSites = Array.isArray(res.sites) ? res.sites : [];
-      const newSites = currentSites.filter(x => x.id !== s.id);
-      await browser.storage.local.set({
-        sites: newSites,
-        activeId: res.activeId === s.id ? null : res.activeId
+      const info = document.createElement('div');
+      info.className = 'info';
+
+      const nameLine = document.createElement('div');
+      nameLine.className = 'name-line';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = s.name;
+      nameLine.appendChild(nameSpan);
+
+      if (s.mobile) {
+        const badge = document.createElement('span');
+        badge.className = 'mobile-badge';
+        badge.textContent = 'Mobile';
+        nameLine.appendChild(badge);
+      }
+
+      const urlDiv = document.createElement('div');
+      urlDiv.className = 'url';
+      urlDiv.textContent = s.url;
+
+      info.append(nameLine, urlDiv);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Delete';
+      btn.addEventListener('click', async () => {
+        const res = await browser.storage.local.get(['sites', 'activeId']);
+        const currentSites = Array.isArray(res.sites) ? res.sites : [];
+        const newSites = currentSites.filter(x => x.id !== s.id);
+        await browser.storage.local.set({
+          sites: newSites,
+          activeId: res.activeId === s.id ? null : res.activeId
+        });
+        showStatus(`Deleted "${s.name}".`);
       });
-      showStatus(`Deleted "${s.name}".`);
-      render();
-    });
 
-    row.append(iconWrap, info, btn);
-    rows.push(row);
+      row.append(iconWrap, info, btn);
+      rows.push(row);
+    }
+
+    list.replaceChildren(...rows);
+  } catch (err) {
+    console.error(err);
   }
-
-  list.replaceChildren(...rows);
 }
 
 clearAllBtn.addEventListener('click', async () => {
@@ -147,7 +167,6 @@ clearAllBtn.addEventListener('click', async () => {
   resetClearConfirm();
   await browser.storage.local.set({ sites: [], activeId: null });
   showStatus('All saved sites deleted.');
-  render();
 });
 
 exportBtn.addEventListener('click', async () => {
@@ -162,7 +181,7 @@ exportBtn.addEventListener('click', async () => {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(blobUrl);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 
   showStatus(`Exported ${sites.length} site(s).`);
 });
@@ -175,6 +194,11 @@ importBtn.addEventListener('click', () => {
 importFile.addEventListener('change', async () => {
   const file = importFile.files && importFile.files[0];
   if (!file) return;
+
+  if (file.size > MAX_IMPORT_BYTES) {
+    showStatus('Backup file is too large (max 1 MB).', true);
+    return;
+  }
 
   try {
     const text = await file.text();
@@ -206,20 +230,9 @@ importFile.addEventListener('change', async () => {
         continue;
       }
 
-      let hostname = url;
-      try {
-        hostname = new URL(url).hostname;
-      } catch {
-        // Fallback already set
-      }
-
+      const hostname = extractHostname(url) || url;
       const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : hostname;
-      const faviconUrl =
-        typeof item.faviconUrl === 'string' &&
-        /^(https?|data):/i.test(item.faviconUrl) &&
-        !item.faviconUrl.startsWith('https://www.google.com/s2/favicons')
-          ? item.faviconUrl
-          : getDefaultFaviconUrl(url);
+      const faviconUrl = sanitizeFaviconUrl(item.faviconUrl, url);
 
       existing.push({
         id: generateId(),
@@ -232,8 +245,9 @@ importFile.addEventListener('change', async () => {
       added++;
     }
 
-    await browser.storage.local.set({ sites: existing });
-    render();
+    if (added > 0) {
+      await browser.storage.local.set({ sites: existing });
+    }
     showStatus(`Imported ${added} site(s)${skipped ? `, skipped ${skipped}` : ''}.`);
   } catch {
     showStatus('Failed to parse JSON backup file.', true);

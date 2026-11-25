@@ -189,15 +189,30 @@ button:focus-visible {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 3px 6px;
   border: 1px solid var(--border);
   border-radius: 5px;
-  cursor: pointer;
   background: var(--surface);
   user-select: none;
-  max-width: 160px;
+  max-width: 170px;
   transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.rail-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  min-width: 0;
+  max-width: 138px;
+}
+
+.rail-tab:hover:not(:disabled) {
+  background: transparent;
 }
 
 .rail-item:hover {
