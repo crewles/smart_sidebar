@@ -93,37 +93,125 @@
     return fallback;
   }
 
+  const CSP_HEADER_NAMES = new Set([
+    'content-security-policy',
+    'content-security-policy-report-only'
+  ]);
+  const FRAME_ANCESTORS_TEST_RE = /(?:^|;)\s*frame-ancestors(?=\s|;|$)/i;
+  const FRAME_ANCESTORS_DIRECTIVE_RE = /(?:^|;)\s*frame-ancestors(?=\s|;|$)[^;]*/gi;
+
+  function decodeHeaderValue(header) {
+    if (typeof header.value === 'string') {
+      return header.value;
+    }
+    if (Array.isArray(header.binaryValue)) {
+      return String.fromCharCode(...header.binaryValue);
+    }
+    return null;
+  }
+
+  function stripFrameAncestorsFromPolicy(policy) {
+    return policy
+      .replace(FRAME_ANCESTORS_DIRECTIVE_RE, '')
+      .replace(/^\s*(?:;\s*)+/, '')
+      .replace(/(?:\s*;)+\s*$/, '')
+      .trim();
+  }
+
   function stripFrameBlockingHeaders(responseHeaders) {
     if (!Array.isArray(responseHeaders)) return [];
-    const out = [];
+
+    // Firefox's HeaderChanger.getMap() keeps only the last header per lowercase name
+    // and skips setResponseHeader() when a returned header's value matches that last
+    // original value. Coalescing CSP headers into a single entry (with a semantically
+    // identical value tweak if it equals lastOrigValue) guarantees frame-ancestors is cleared.
+    const cspGroups = new Map();
 
     for (const h of responseHeaders) {
       if (!h || typeof h.name !== 'string') continue;
-      const name = h.name.toLowerCase();
+      const lowerName = h.name.toLowerCase();
+      if (!CSP_HEADER_NAMES.has(lowerName)) continue;
 
-      if (name === 'x-frame-options' || name === 'frame-options') {
+      let group = cspGroups.get(lowerName);
+      if (!group) {
+        group = {
+          name: h.name,
+          rawHeaders: [],
+          decodableCount: 0,
+          lastOrigValue: null,
+          cleanedPolicies: [],
+          changed: false
+        };
+        cspGroups.set(lowerName, group);
+      }
+      group.rawHeaders.push(h);
+
+      const decoded = decodeHeaderValue(h);
+      if (decoded === null) continue;
+
+      group.decodableCount++;
+      group.lastOrigValue = decoded;
+
+      let keptInHeader = 0;
+      const policies = decoded.split(/[,\r\n]+/);
+      for (const rawPolicy of policies) {
+        const trimmedRaw = rawPolicy.trim();
+        if (!trimmedRaw) continue;
+
+        if (FRAME_ANCESTORS_TEST_RE.test(trimmedRaw)) {
+          group.changed = true;
+          const cleaned = stripFrameAncestorsFromPolicy(trimmedRaw);
+          if (cleaned) {
+            group.cleanedPolicies.push(cleaned);
+            keptInHeader++;
+          }
+        } else if (trimmedRaw.replace(/;/g, '').trim() !== '') {
+          group.cleanedPolicies.push(trimmedRaw);
+          keptInHeader++;
+        } else {
+          group.changed = true;
+        }
+      }
+
+      if (decoded.trim() !== '' && keptInHeader === 0) {
+        group.changed = true;
+      }
+    }
+
+    const out = [];
+    const emittedCsp = new Set();
+
+    for (const h of responseHeaders) {
+      if (!h || typeof h.name !== 'string') continue;
+      const lowerName = h.name.toLowerCase();
+
+      if (lowerName === 'x-frame-options' || lowerName === 'frame-options') {
         continue;
       }
 
-      if (name === 'content-security-policy' || name === 'content-security-policy-report-only') {
-        if (typeof h.value === 'string') {
-          const cleaned = h.value
-            .split(',')
-            .map(policy =>
-              policy
-                .replace(/(?:^|;)\s*frame-ancestors(?=\s|;|$)[^;]*/gi, '')
-                .replace(/^\s*;\s*/, '')
-                .replace(/\s*;\s*$/, '')
-                .trim()
-            )
-            .filter(Boolean)
-            .join(', ');
-          if (!cleaned) {
-            continue;
-          }
-          out.push({ ...h, value: cleaned });
+      if (CSP_HEADER_NAMES.has(lowerName)) {
+        if (emittedCsp.has(lowerName)) continue;
+        emittedCsp.add(lowerName);
+
+        const group = cspGroups.get(lowerName);
+        if (group.decodableCount === 0) {
+          out.push(...group.rawHeaders);
           continue;
         }
+        if (group.rawHeaders.length === 1 && !group.changed) {
+          out.push(group.rawHeaders[0]);
+          continue;
+        }
+        if (group.cleanedPolicies.length === 0) {
+          continue;
+        }
+
+        let combined = group.cleanedPolicies.join(', ');
+        if (combined === group.lastOrigValue) {
+          combined = /;\s*$/.test(combined) ? combined.replace(/;\s*$/, '') : `${combined};`;
+        }
+        out.push({ name: group.name, value: combined });
+        continue;
       }
 
       out.push(h);
@@ -138,10 +226,27 @@
     }
     const prefix = extensionOrigin.endsWith('/') ? extensionOrigin : `${extensionOrigin}/`;
     if (Array.isArray(details.frameAncestors) && details.frameAncestors.length > 0) {
-      const top = details.frameAncestors[details.frameAncestors.length - 1];
-      return Boolean(top && typeof top.url === 'string' && top.url.startsWith(prefix));
+      for (let i = details.frameAncestors.length - 1; i >= 0; i--) {
+        const ancestor = details.frameAncestors[i];
+        const url = ancestor && typeof ancestor.url === 'string' ? ancestor.url : '';
+        if (!url) {
+          return false;
+        }
+        if (url.startsWith(prefix)) {
+          return true;
+        }
+        // Firefox sidebar panels can wrap sidebar.html inside chrome:// chrome documents
+        if (url.startsWith('chrome://')) {
+          continue;
+        }
+        return false;
+      }
+      return false;
     }
-    return typeof details.documentUrl === 'string' && details.documentUrl.startsWith(prefix);
+    if (typeof details.documentUrl === 'string' && details.documentUrl) {
+      return details.documentUrl.startsWith(prefix);
+    }
+    return typeof details.originUrl === 'string' && details.originUrl.startsWith(prefix);
   }
 
   function normalizeBaseHost(host) {

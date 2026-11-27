@@ -67,7 +67,7 @@ browser.webRequest.onHeadersReceived.addListener(
       responseHeaders: stripFrameBlockingHeaders(details.responseHeaders || [])
     };
   },
-  { urls: ['<all_urls>'], types: ['sub_frame'] },
+  { urls: ['<all_urls>'], types: ['sub_frame', 'object'] },
   ['blocking', 'responseHeaders']
 );
 

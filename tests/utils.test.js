@@ -137,11 +137,7 @@ test('stripFrameBlockingHeaders preserves multi-policy CSP and non-frame-ancesto
   assert.deepEqual(output, [
     {
       name: 'Content-Security-Policy',
-      value: "default-src 'self', script-src 'self'; frame-ancestors-custom 'none'"
-    },
-    {
-      name: 'Content-Security-Policy',
-      value: "default-src 'https:'"
+      value: "default-src 'self', script-src 'self'; frame-ancestors-custom 'none', default-src 'https:'"
     }
   ]);
 });
@@ -157,6 +153,156 @@ test('stripFrameBlockingHeaders handles missing header values safely', () => {
     { name: 'Content-Security-Policy', value: undefined },
     { name: 'Server', value: 'nginx' }
   ]);
+});
+
+function simulateFirefoxHeaderChanger(origHeaders, newHeaders) {
+  // Mirrors Firefox modules/WebRequest.sys.mjs HeaderChanger.applyChanges + ResponseHeaderChanger.setHeader (MV2)
+  const channel = origHeaders.map(h => ({ ...h }));
+  const origMap = new Map();
+  for (const h of origHeaders) {
+    origMap.set(h.name.toLowerCase(), h);
+  }
+
+  let didModifyCSP = false;
+  function setResponseHeader(name, value, merge) {
+    const lower = name.toLowerCase();
+    if (lower === 'content-security-policy') {
+      if (value) {
+        merge = merge || didModifyCSP;
+      }
+      didModifyCSP = true;
+    }
+    if (!merge) {
+      for (let i = channel.length - 1; i >= 0; i--) {
+        if (channel[i].name.toLowerCase() === lower) {
+          channel.splice(i, 1);
+        }
+      }
+      if (value) {
+        channel.push({ name, value });
+      }
+    } else if (value) {
+      channel.push({ name, value });
+    }
+  }
+
+  const newNames = new Set(newHeaders.map(h => h.name.toLowerCase()));
+  for (const lowerName of origMap.keys()) {
+    if (!newNames.has(lowerName)) {
+      setResponseHeader(lowerName, '', false);
+    }
+  }
+
+  const headersAlreadySet = new Set();
+  for (const header of newHeaders) {
+    let { name, value, binaryValue } = header;
+    if (binaryValue) {
+      value = String.fromCharCode(...binaryValue);
+    }
+    const lowerName = name.toLowerCase();
+    const original = origMap.get(lowerName);
+    if (!original || value !== original.value) {
+      const shouldMerge = headersAlreadySet.has(lowerName);
+      setResponseHeader(name, value, shouldMerge);
+    }
+    headersAlreadySet.add(lowerName);
+  }
+
+  return channel;
+}
+
+test('stripFrameBlockingHeaders bypasses Firefox HeaderChanger multi-CSP bug (Gmail patterns)', () => {
+  // Pattern 1: frame-ancestors header followed by unchanged CSP header
+  const gmailPattern1 = [
+    { name: 'X-Frame-Options', value: 'SAMEORIGIN' },
+    { name: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+    { name: 'Content-Security-Policy', value: "require-trusted-types-for 'script'" }
+  ];
+  const channel1 = simulateFirefoxHeaderChanger(gmailPattern1, stripFrameBlockingHeaders(gmailPattern1));
+  assert.equal(
+    channel1.some(h => h.name.toLowerCase() === 'x-frame-options'),
+    false
+  );
+  assert.equal(
+    channel1.some(h => /frame-ancestors/i.test(h.value || '')),
+    false
+  );
+  assert.deepEqual(channel1, [
+    { name: 'Content-Security-Policy', value: "require-trusted-types-for 'script';" }
+  ]);
+
+  // Pattern 2: trailing semicolon on last CSP header
+  const gmailPattern2 = [
+    { name: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+    { name: 'Content-Security-Policy', value: "script-src 'self';" }
+  ];
+  const channel2 = simulateFirefoxHeaderChanger(gmailPattern2, stripFrameBlockingHeaders(gmailPattern2));
+  assert.deepEqual(channel2, [{ name: 'Content-Security-Policy', value: "script-src 'self'" }]);
+
+  // Pattern 3: duplicate first and last CSP headers sandwiching frame-ancestors
+  const pattern3 = [
+    { name: 'Content-Security-Policy', value: "script-src 'a'" },
+    { name: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+    { name: 'Content-Security-Policy', value: "script-src 'a'" }
+  ];
+  const channel3 = simulateFirefoxHeaderChanger(pattern3, stripFrameBlockingHeaders(pattern3));
+  assert.equal(
+    channel3.some(h => /frame-ancestors/i.test(h.value || '')),
+    false
+  );
+  assert.deepEqual(channel3, [
+    { name: 'Content-Security-Policy', value: "script-src 'a', script-src 'a'" }
+  ]);
+
+  // Pattern 4: YouTube-like multiple CSP headers without frame-ancestors preserves all policies
+  const youtubePattern = [
+    { name: 'X-Frame-Options', value: 'SAMEORIGIN' },
+    { name: 'Content-Security-Policy', value: "script-src 'a'" },
+    { name: 'Content-Security-Policy', value: "object-src 'none'" },
+    { name: 'Content-Security-Policy', value: "require-trusted-types-for 'script'" }
+  ];
+  const channel4 = simulateFirefoxHeaderChanger(youtubePattern, stripFrameBlockingHeaders(youtubePattern));
+  assert.deepEqual(channel4, [
+    {
+      name: 'Content-Security-Policy',
+      value: "script-src 'a', object-src 'none', require-trusted-types-for 'script'"
+    }
+  ]);
+
+  // Pattern 5: all CSP headers only contain frame-ancestors -> CSP cleared completely
+  const onlyFrameAncestors = [
+    { name: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+    { name: 'Content-Security-Policy', value: 'frame-ancestors https://mail.google.com' }
+  ];
+  const channel5 = simulateFirefoxHeaderChanger(
+    onlyFrameAncestors,
+    stripFrameBlockingHeaders(onlyFrameAncestors)
+  );
+  assert.deepEqual(channel5, []);
+});
+
+test('stripFrameBlockingHeaders handles newline CSP, binaryValue CSP, and preserves single untouched CSP', () => {
+  const newlineInput = [
+    { name: 'Content-Security-Policy', value: "script-src 'self'\nframe-ancestors 'self'" }
+  ];
+  assert.deepEqual(
+    simulateFirefoxHeaderChanger(newlineInput, stripFrameBlockingHeaders(newlineInput)),
+    [{ name: 'Content-Security-Policy', value: "script-src 'self'" }]
+  );
+
+  const binaryInput = [
+    {
+      name: 'Content-Security-Policy',
+      binaryValue: Array.from(Buffer.from("default-src 'self'; frame-ancestors 'none'"))
+    }
+  ];
+  assert.deepEqual(
+    simulateFirefoxHeaderChanger(binaryInput, stripFrameBlockingHeaders(binaryInput)),
+    [{ name: 'Content-Security-Policy', value: "default-src 'self'" }]
+  );
+
+  const untouchedSingle = [{ name: 'Content-Security-Policy', value: "script-src 'self';" }];
+  assert.deepEqual(stripFrameBlockingHeaders(untouchedSingle), untouchedSingle);
 });
 
 test('isSidebarRequest matches only tabId === -1 with extension origin ancestor/document', () => {
@@ -243,6 +389,75 @@ test('isSidebarRequest matches only tabId === -1 with extension origin ancestor/
         tabId: -1,
         frameAncestors: [],
         documentUrl: 'moz-extension://other-ext/panel.html'
+      },
+      extOrigin
+    ),
+    false
+  );
+
+  // Firefox chrome:// sidebar wrapper above sidebar.html must match
+  assert.equal(
+    isSidebarRequest(
+      {
+        tabId: -1,
+        frameAncestors: [
+          { url: 'moz-extension://1234-5678/sidebar.html', frameId: 1 },
+          { url: 'chrome://browser/content/webext-panels.xhtml', frameId: 0 }
+        ]
+      },
+      extOrigin
+    ),
+    true
+  );
+
+  // chrome://-only ancestor without extension ancestor must NOT match
+  assert.equal(
+    isSidebarRequest(
+      {
+        tabId: -1,
+        frameAncestors: [{ url: 'chrome://browser/content/webext-panels.xhtml', frameId: 0 }]
+      },
+      extOrigin
+    ),
+    false
+  );
+
+  // Evil web top ancestor above sidebar.html must NOT match
+  assert.equal(
+    isSidebarRequest(
+      {
+        tabId: -1,
+        frameAncestors: [
+          { url: 'moz-extension://1234-5678/sidebar.html', frameId: 1 },
+          { url: 'https://evil.example.com/', frameId: 0 }
+        ]
+      },
+      extOrigin
+    ),
+    false
+  );
+
+  // Empty frameAncestors and missing documentUrl falls back to originUrl
+  assert.equal(
+    isSidebarRequest(
+      {
+        tabId: -1,
+        frameAncestors: [],
+        originUrl: 'moz-extension://1234-5678/sidebar.html'
+      },
+      extOrigin
+    ),
+    true
+  );
+
+  // Empty frameAncestors with non-matching documentUrl does NOT match via originUrl
+  assert.equal(
+    isSidebarRequest(
+      {
+        tabId: -1,
+        frameAncestors: [],
+        documentUrl: 'https://other.example.com/',
+        originUrl: 'moz-extension://1234-5678/sidebar.html'
       },
       extOrigin
     ),
