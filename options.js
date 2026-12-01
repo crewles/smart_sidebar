@@ -5,6 +5,7 @@ const {
   extractHostname,
   isGoogleFaviconUrl,
   sanitizeFaviconUrl,
+  migrateSites,
   generateId
 } = globalThis.SmartSidebarUtils;
 
@@ -87,7 +88,7 @@ async function render() {
     const { sites = [] } = await browser.storage.local.get('sites');
     if (seq !== renderSeq) return;
 
-    const safeSites = Array.isArray(sites) ? sites : [];
+    const safeSites = migrateSites(sites).migrated;
 
     exportBtn.disabled = safeSites.length === 0;
     clearAllBtn.disabled = safeSites.length === 0;
@@ -135,14 +136,21 @@ async function render() {
       btn.type = 'button';
       btn.textContent = 'Delete';
       btn.addEventListener('click', async () => {
-        const res = await browser.storage.local.get(['sites', 'activeId']);
-        const currentSites = Array.isArray(res.sites) ? res.sites : [];
-        const newSites = currentSites.filter(x => x.id !== s.id);
-        await browser.storage.local.set({
-          sites: newSites,
-          activeId: res.activeId === s.id ? null : res.activeId
-        });
-        showStatus(`Deleted "${s.name}".`);
+        btn.disabled = true;
+        try {
+          const res = await browser.storage.local.get(['sites', 'activeId']);
+          const currentSites = migrateSites(res.sites).migrated;
+          const newSites = currentSites.filter(x => x && x.id !== s.id);
+          await browser.storage.local.set({
+            sites: newSites,
+            activeId: res.activeId === s.id ? null : (res.activeId ?? null)
+          });
+          showStatus(`Deleted "${s.name}".`);
+        } catch (err) {
+          console.error(err);
+          btn.disabled = false;
+          showStatus('Failed to delete site.', true);
+        }
       });
 
       row.append(iconWrap, info, btn);
@@ -170,20 +178,26 @@ clearAllBtn.addEventListener('click', async () => {
 });
 
 exportBtn.addEventListener('click', async () => {
-  const { sites = [] } = await browser.storage.local.get('sites');
-  const payload = JSON.stringify(sites, null, 2);
-  const blob = new Blob([payload], { type: 'application/json' });
-  const blobUrl = URL.createObjectURL(blob);
+  try {
+    const { sites = [] } = await browser.storage.local.get('sites');
+    const safeSites = migrateSites(sites).migrated;
+    const payload = JSON.stringify(safeSites, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const blobUrl = URL.createObjectURL(blob);
 
-  const a = document.createElement('a');
-  a.href = blobUrl;
-  a.download = 'smart-sidebar-backup.json';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = 'smart-sidebar-backup.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
 
-  showStatus(`Exported ${sites.length} site(s).`);
+    showStatus(`Exported ${safeSites.length} site(s).`);
+  } catch (err) {
+    console.error(err);
+    showStatus('Failed to export sites.', true);
+  }
 });
 
 importBtn.addEventListener('click', () => {
@@ -200,17 +214,24 @@ importFile.addEventListener('change', async () => {
     return;
   }
 
+  let parsed;
   try {
     const text = await file.text();
-    const parsed = JSON.parse(text);
-    if (!Array.isArray(parsed)) {
-      showStatus('Invalid backup file: expected a JSON array.', true);
-      return;
-    }
+    parsed = JSON.parse(text);
+  } catch {
+    showStatus('Failed to parse JSON backup file.', true);
+    return;
+  }
 
+  if (!Array.isArray(parsed)) {
+    showStatus('Invalid backup file: expected a JSON array.', true);
+    return;
+  }
+
+  try {
     const res = await browser.storage.local.get('sites');
-    const existing = Array.isArray(res.sites) ? res.sites : [];
-    const seenUrls = new Set(existing.map(s => s && s.url).filter(Boolean));
+    const existing = migrateSites(res.sites).migrated;
+    const seenUrls = new Set(existing.map(s => s && (normalizeUrl(s.url) || s.url)).filter(Boolean));
 
     let added = 0;
     let skipped = 0;
@@ -239,7 +260,7 @@ importFile.addEventListener('change', async () => {
         name,
         url,
         faviconUrl,
-        mobile: Boolean(item.mobile)
+        mobile: item.mobile === true
       });
       seenUrls.add(url);
       added++;
@@ -249,8 +270,9 @@ importFile.addEventListener('change', async () => {
       await browser.storage.local.set({ sites: existing });
     }
     showStatus(`Imported ${added} site(s)${skipped ? `, skipped ${skipped}` : ''}.`);
-  } catch {
-    showStatus('Failed to parse JSON backup file.', true);
+  } catch (err) {
+    console.error(err);
+    showStatus('Failed to save imported sites.', true);
   }
 });
 

@@ -104,8 +104,16 @@
     if (typeof header.value === 'string') {
       return header.value;
     }
-    if (Array.isArray(header.binaryValue)) {
-      return String.fromCharCode(...header.binaryValue);
+    const bytes = header.binaryValue;
+    if (Array.isArray(bytes) || ArrayBuffer.isView(bytes)) {
+      const view = ArrayBuffer.isView(bytes)
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : bytes;
+      let out = '';
+      for (let i = 0; i < view.length; i++) {
+        out += String.fromCharCode(view[i]);
+      }
+      return out;
     }
     return null;
   }
@@ -249,8 +257,148 @@
     return typeof details.originUrl === 'string' && details.originUrl.startsWith(prefix);
   }
 
+  const WORKER_TRACKED_TYPES = new Set(['sub_frame', 'object', 'xmlhttprequest', 'other']);
+
+  function stripUrlFragment(url) {
+    if (typeof url !== 'string') return '';
+    const hashIdx = url.indexOf('#');
+    return hashIdx === -1 ? url : url.slice(0, hashIdx);
+  }
+
+  /**
+   * Returns true for tab-less (-1) worker/preload requests lacking frameAncestors
+   * and not initiated directly by an extension document.
+   */
+  function isOrphanedWorkerRequest(details) {
+    if (!details || details.tabId !== -1) return false;
+    if (details.frameId !== -1 || details.parentFrameId !== -1) return false;
+    if (Array.isArray(details.frameAncestors) && details.frameAncestors.length > 0) {
+      return false;
+    }
+    if (typeof details.requestId !== 'string' || !details.requestId) return false;
+    if (typeof details.url !== 'string' || !details.url) return false;
+    if (!WORKER_TRACKED_TYPES.has(details.type)) return false;
+    if (typeof details.documentUrl === 'string' && details.documentUrl.startsWith('moz-extension://')) {
+      return false;
+    }
+    if (typeof details.originUrl === 'string' && details.originUrl.startsWith('moz-extension://')) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Correlates Service Worker navigation preload / fetch requests with pending
+   * sidebar sub_frame/object navigations that were intercepted by a Service Worker.
+   */
+  function createSidebarWorkerTracker(options = {}) {
+    const pendingTtlMs = typeof options.pendingTtlMs === 'number' ? options.pendingTtlMs : 5000;
+    const trackedTtlMs = typeof options.trackedTtlMs === 'number' ? options.trackedTtlMs : 30000;
+    const maxEntries = typeof options.maxEntries === 'number' ? options.maxEntries : 200;
+    const now = typeof options.now === 'function' ? options.now : () => Date.now();
+
+    const pendingBySourceReqId = new Map();
+    const trackedWorkerReqIds = new Map();
+
+    function prune(currentTime) {
+      for (const [key, entry] of pendingBySourceReqId) {
+        if (entry.expiresAt <= currentTime) {
+          pendingBySourceReqId.delete(key);
+        }
+      }
+      for (const [key, expiresAt] of trackedWorkerReqIds) {
+        if (expiresAt <= currentTime) {
+          trackedWorkerReqIds.delete(key);
+        }
+      }
+    }
+
+    function setBounded(map, key, value) {
+      if (!map.has(key) && map.size >= maxEntries) {
+        const oldestKey = map.keys().next().value;
+        if (oldestKey !== undefined) {
+          map.delete(oldestKey);
+        }
+      }
+      map.set(key, value);
+    }
+
+    function recordBeforeRequest(details, extensionOrigin) {
+      const currentTime = now();
+      prune(currentTime);
+
+      if (
+        !details ||
+        typeof details.requestId !== 'string' ||
+        !details.requestId ||
+        typeof details.url !== 'string' ||
+        !details.url
+      ) {
+        return 'ignored';
+      }
+
+      if (
+        (details.type === 'sub_frame' || details.type === 'object') &&
+        isSidebarRequest(details, extensionOrigin)
+      ) {
+        setBounded(pendingBySourceReqId, details.requestId, {
+          url: stripUrlFragment(details.url),
+          expiresAt: currentTime + pendingTtlMs
+        });
+        return 'pending';
+      }
+
+      if (isOrphanedWorkerRequest(details)) {
+        if (trackedWorkerReqIds.has(details.requestId)) {
+          trackedWorkerReqIds.set(details.requestId, currentTime + trackedTtlMs);
+          return 'tracked';
+        }
+        const targetUrl = stripUrlFragment(details.url);
+        for (const entry of pendingBySourceReqId.values()) {
+          if (entry.expiresAt > currentTime && entry.url === targetUrl) {
+            setBounded(trackedWorkerReqIds, details.requestId, currentTime + trackedTtlMs);
+            return 'tracked';
+          }
+        }
+      }
+
+      return 'ignored';
+    }
+
+    function markDirectRequest(requestId) {
+      if (typeof requestId === 'string' && requestId) {
+        pendingBySourceReqId.delete(requestId);
+      }
+    }
+
+    function isTrackedWorkerRequest(requestId) {
+      if (typeof requestId !== 'string' || !requestId) return false;
+      const expiresAt = trackedWorkerReqIds.get(requestId);
+      if (typeof expiresAt !== 'number') return false;
+      if (expiresAt <= now()) {
+        trackedWorkerReqIds.delete(requestId);
+        return false;
+      }
+      return true;
+    }
+
+    function clearRequest(requestId) {
+      if (typeof requestId === 'string' && requestId) {
+        pendingBySourceReqId.delete(requestId);
+        trackedWorkerReqIds.delete(requestId);
+      }
+    }
+
+    return {
+      recordBeforeRequest,
+      markDirectRequest,
+      isTrackedWorkerRequest,
+      clearRequest
+    };
+  }
+
   function normalizeBaseHost(host) {
-    const stripped = host.replace(/^(?:www|m)\./, '');
+    const stripped = host.replace(/^(?:www|m|mobile)\./, '');
     return stripped.includes('.') ? stripped : host;
   }
 
@@ -259,8 +407,15 @@
     if (mobileHosts.has(host)) return true;
     const candidateBase = normalizeBaseHost(host);
     for (const mobileHost of mobileHosts) {
-      if (host.endsWith(`.${mobileHost}`)) return true;
-      if (candidateBase === normalizeBaseHost(mobileHost)) return true;
+      const mobileBase = normalizeBaseHost(mobileHost);
+      if (
+        host === mobileBase ||
+        candidateBase === mobileBase ||
+        host.endsWith(`.${mobileHost}`) ||
+        host.endsWith(`.${mobileBase}`)
+      ) {
+        return true;
+      }
     }
     return false;
   }
@@ -291,6 +446,61 @@
     return 'site_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   }
 
+  /**
+   * Normalizes and repairs persisted site records, dropping corrupt/unsafe entries
+   * and returning whether storage should be re-persisted.
+   */
+  function migrateSites(rawSites) {
+    if (rawSites === undefined || rawSites === null) {
+      return { migrated: [], changed: false };
+    }
+    if (!Array.isArray(rawSites)) {
+      return { migrated: [], changed: true };
+    }
+
+    let changed = false;
+    const migrated = [];
+    const seenIds = new Set();
+
+    for (const s of rawSites) {
+      if (!s || typeof s !== 'object') {
+        changed = true;
+        continue;
+      }
+
+      const url = normalizeUrl(s.url);
+      if (!url) {
+        changed = true;
+        continue;
+      }
+
+      let id = typeof s.id === 'string' && s.id ? s.id : '';
+      if (!id || seenIds.has(id)) {
+        id = generateId();
+        changed = true;
+      }
+      seenIds.add(id);
+
+      const trimmedName = typeof s.name === 'string' ? s.name.trim() : '';
+      const name = trimmedName || extractHostname(url) || url;
+      const faviconUrl = sanitizeFaviconUrl(s.faviconUrl, url);
+      const mobile = typeof s.mobile === 'boolean' ? s.mobile : false;
+
+      if (
+        s.url !== url ||
+        s.name !== name ||
+        s.faviconUrl !== faviconUrl ||
+        s.mobile !== mobile
+      ) {
+        changed = true;
+      }
+
+      migrated.push({ id, name, url, faviconUrl, mobile });
+    }
+
+    return { migrated, changed };
+  }
+
   const SmartSidebarUtils = {
     normalizeUrl,
     extractHostname,
@@ -299,7 +509,10 @@
     sanitizeFaviconUrl,
     stripFrameBlockingHeaders,
     isSidebarRequest,
+    isOrphanedWorkerRequest,
+    createSidebarWorkerTracker,
     isMobileTarget,
+    migrateSites,
     generateId
   };
 

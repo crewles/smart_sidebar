@@ -3,8 +3,8 @@
 const {
   normalizeUrl,
   extractHostname,
-  isGoogleFaviconUrl,
   sanitizeFaviconUrl,
+  migrateSites,
   generateId
 } = globalThis.SmartSidebarUtils;
 
@@ -18,9 +18,13 @@ let draggedId = null;
 let toastTimer = null;
 let pendingUndo = null;
 let inFlightSaves = 0;
+let saveQueue = Promise.resolve();
+let pendingStorageSync = false;
 
 // Keep-alive LRU map of siteId -> HTMLIFrameElement
 const frames = new Map();
+const pendingReloads = new Map();
+const railItems = new Map();
 const failedFavicons = new Set();
 
 const rail = document.getElementById('rail');
@@ -76,24 +80,6 @@ toastUndo.addEventListener('click', () => {
 });
 
 // --- Storage helpers ---
-function migrateSites(rawSites) {
-  let changed = false;
-  const migrated = (Array.isArray(rawSites) ? rawSites : []).map(s => {
-    if (!s || typeof s !== 'object') return s;
-    const next = { ...s };
-    if (typeof next.faviconUrl !== 'string' || isGoogleFaviconUrl(next.faviconUrl)) {
-      next.faviconUrl = sanitizeFaviconUrl(next.faviconUrl, next.url);
-      changed = true;
-    }
-    if (typeof next.mobile !== 'boolean') {
-      next.mobile = false;
-      changed = true;
-    }
-    return next;
-  });
-  return { migrated, changed };
-}
-
 async function load() {
   try {
     const r = await browser.storage.local.get(['sites', 'activeId']);
@@ -108,15 +94,23 @@ async function load() {
   }
 }
 
-async function save() {
+function save() {
+  const snapshot = {
+    sites: sites.map(s => ({ ...s })),
+    activeId
+  };
   inFlightSaves++;
-  try {
-    await browser.storage.local.set({ sites, activeId });
-  } catch (err) {
+  const task = saveQueue.then(() => browser.storage.local.set(snapshot));
+  saveQueue = task.catch(err => {
     console.error(err);
-  } finally {
+  });
+  return saveQueue.finally(() => {
     inFlightSaves--;
-  }
+    if (inFlightSaves === 0 && pendingStorageSync) {
+      pendingStorageSync = false;
+      syncFromStorage();
+    }
+  });
 }
 
 async function syncMobileHostsToBackground() {
@@ -153,6 +147,11 @@ function clearActiveView() {
 }
 
 function destroyFrame(id) {
+  const rafId = pendingReloads.get(id);
+  if (rafId !== undefined) {
+    cancelAnimationFrame(rafId);
+    pendingReloads.delete(id);
+  }
   const f = frames.get(id);
   if (!f) return;
   f.src = 'about:blank';
@@ -168,12 +167,20 @@ function reloadSite(id) {
     activate(id);
     return;
   }
+  const prevRaf = pendingReloads.get(id);
+  if (prevRaf !== undefined) {
+    cancelAnimationFrame(prevRaf);
+    pendingReloads.delete(id);
+  }
   f.src = 'about:blank';
-  requestAnimationFrame(() => {
-    if (frames.get(id) === f) {
-      f.src = s.url;
+  const rafId = requestAnimationFrame(() => {
+    pendingReloads.delete(id);
+    const current = sites.find(x => x.id === id);
+    if (current && frames.get(id) === f) {
+      f.src = current.url;
     }
   });
+  pendingReloads.set(id, rafId);
 }
 
 function unloadSite(id) {
@@ -252,10 +259,13 @@ function removeSite(id) {
   save();
   render();
 
-  showToast(`Removed "${removedSite.name}"`, () => {
+  showToast(`Removed "${removedSite.name}"`, async () => {
     if (sites.some(x => x.id === removedSite.id)) return;
     const insertAt = Math.min(idx, sites.length);
     sites.splice(insertAt, 0, removedSite);
+    if (removedSite.mobile) {
+      await syncMobileHostsToBackground();
+    }
     if (wasActive) {
       activate(removedSite.id);
     } else {
@@ -393,97 +403,148 @@ function createFaviconElement(site) {
   return wrap;
 }
 
-function render() {
-  const items = [];
+function createRailItem(siteId) {
+  const el = document.createElement('div');
+  el.className = 'rail-item';
+  el.draggable = true;
 
-  for (const s of sites) {
-    const el = document.createElement('div');
-    el.className = 'rail-item';
-    if (s.id === activeId) el.classList.add('active');
-    if (frames.has(s.id)) el.classList.add('loaded');
-    el.title = s.url;
-    el.draggable = true;
+  const tabBtn = document.createElement('button');
+  tabBtn.type = 'button';
+  tabBtn.className = 'rail-tab';
+  tabBtn.setAttribute('role', 'tab');
 
-    const tabBtn = document.createElement('button');
-    tabBtn.type = 'button';
-    tabBtn.className = 'rail-tab';
-    tabBtn.setAttribute('role', 'tab');
-    tabBtn.setAttribute('aria-selected', String(s.id === activeId));
+  const iconWrap = document.createElement('span');
+  const nameEl = document.createElement('span');
+  nameEl.className = 'rail-name';
+  tabBtn.append(iconWrap, nameEl);
 
-    const iconWrap = createFaviconElement(s);
+  tabBtn.addEventListener('click', () => activate(siteId));
 
-    const name = document.createElement('span');
-    name.className = 'rail-name';
-    name.textContent = s.name;
+  const removeBtn = document.createElement('button');
+  removeBtn.type = 'button';
+  removeBtn.className = 'x';
+  removeBtn.textContent = '×';
+  removeBtn.title = 'Remove';
+  removeBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    removeSite(siteId);
+  });
 
-    tabBtn.append(iconWrap, name);
+  el.append(tabBtn, removeBtn);
+  el.addEventListener('contextmenu', e => showCtxMenu(e, siteId));
 
-    if (s.mobile) {
-      const mTag = document.createElement('span');
-      mTag.className = 'rail-mobile-tag';
-      mTag.title = 'Mobile view enabled';
-      mTag.textContent = '📱';
-      tabBtn.appendChild(mTag);
+  // Drag-and-drop reordering
+  el.addEventListener('dragstart', e => {
+    draggedId = siteId;
+    el.classList.add('dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', siteId);
     }
-
-    tabBtn.addEventListener('click', () => activate(s.id));
-
-    const x = document.createElement('button');
-    x.type = 'button';
-    x.className = 'x';
-    x.textContent = '×';
-    x.title = 'Remove';
-    x.setAttribute('aria-label', `Remove ${s.name}`);
-    x.addEventListener('click', e => {
-      e.stopPropagation();
-      removeSite(s.id);
-    });
-
-    el.append(tabBtn, x);
-    el.addEventListener('contextmenu', e => showCtxMenu(e, s.id));
-
-    // Drag-and-drop reordering
-    el.addEventListener('dragstart', e => {
-      draggedId = s.id;
-      el.classList.add('dragging');
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', s.id);
-      }
-    });
-    el.addEventListener('dragover', e => {
-      if (!draggedId || draggedId === s.id) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      el.classList.add('drag-over');
-    });
-    el.addEventListener('dragleave', () => {
+  });
+  el.addEventListener('dragover', e => {
+    if (!draggedId || draggedId === siteId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    el.classList.add('drag-over');
+  });
+  el.addEventListener('dragleave', e => {
+    if (!el.contains(e.relatedTarget)) {
       el.classList.remove('drag-over');
-    });
-    el.addEventListener('drop', e => {
-      e.preventDefault();
-      el.classList.remove('drag-over');
-      if (!draggedId || draggedId === s.id) return;
-      const fromIdx = sites.findIndex(item => item.id === draggedId);
-      const toIdx = sites.findIndex(item => item.id === s.id);
-      if (fromIdx === -1 || toIdx === -1) return;
-      const [moved] = sites.splice(fromIdx, 1);
-      sites.splice(toIdx, 0, moved);
-      draggedId = null;
-      save();
-      render();
-    });
-    el.addEventListener('dragend', () => {
-      draggedId = null;
-      for (const node of rail.querySelectorAll('.rail-item')) {
-        node.classList.remove('dragging', 'drag-over');
-      }
-    });
+    }
+  });
+  el.addEventListener('drop', e => {
+    e.preventDefault();
+    el.classList.remove('drag-over');
+    if (!draggedId || draggedId === siteId) return;
+    const fromIdx = sites.findIndex(item => item.id === draggedId);
+    const toIdx = sites.findIndex(item => item.id === siteId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = sites.splice(fromIdx, 1);
+    sites.splice(toIdx, 0, moved);
+    draggedId = null;
+    save();
+    render();
+  });
+  el.addEventListener('dragend', () => {
+    draggedId = null;
+    for (const node of rail.querySelectorAll('.rail-item')) {
+      node.classList.remove('dragging', 'drag-over');
+    }
+  });
 
-    items.push(el);
+  return {
+    el,
+    tabBtn,
+    iconWrap,
+    nameEl,
+    mobileTag: null,
+    removeBtn,
+    renderedFaviconUrl: undefined,
+    renderedFallbackChar: undefined
+  };
+}
+
+function getOrCreateRailItem(site) {
+  let entry = railItems.get(site.id);
+  if (!entry) {
+    entry = createRailItem(site.id);
+    railItems.set(site.id, entry);
   }
 
-  rail.replaceChildren(...items);
+  entry.el.classList.toggle('active', site.id === activeId);
+  entry.el.classList.toggle('loaded', frames.has(site.id));
+  entry.el.title = site.url;
+
+  entry.tabBtn.setAttribute('aria-selected', String(site.id === activeId));
+  entry.nameEl.textContent = site.name;
+  entry.removeBtn.setAttribute('aria-label', `Remove ${site.name}`);
+
+  const fallbackChar = (site.name || '?').trim().charAt(0) || '?';
+  const usingFallback = !site.faviconUrl || failedFavicons.has(site.faviconUrl);
+  const needsIconUpdate =
+    entry.renderedFaviconUrl !== site.faviconUrl ||
+    (usingFallback && entry.renderedFallbackChar !== fallbackChar);
+
+  if (needsIconUpdate) {
+    const nextIconWrap = createFaviconElement(site);
+    entry.tabBtn.insertBefore(nextIconWrap, entry.nameEl);
+    entry.iconWrap.remove();
+    entry.iconWrap = nextIconWrap;
+    entry.renderedFaviconUrl = site.faviconUrl;
+    entry.renderedFallbackChar = fallbackChar;
+  }
+
+  if (site.mobile && !entry.mobileTag) {
+    const mTag = document.createElement('span');
+    mTag.className = 'rail-mobile-tag';
+    mTag.title = 'Mobile view enabled';
+    mTag.textContent = '📱';
+    entry.tabBtn.appendChild(mTag);
+    entry.mobileTag = mTag;
+  } else if (!site.mobile && entry.mobileTag) {
+    entry.mobileTag.remove();
+    entry.mobileTag = null;
+  }
+
+  return entry.el;
+}
+
+function render() {
+  const activeIds = new Set(sites.map(s => s.id));
+  for (const [id, entry] of railItems) {
+    if (!activeIds.has(id)) {
+      entry.el.remove();
+      railItems.delete(id);
+    }
+  }
+
+  for (let i = 0; i < sites.length; i++) {
+    const el = getOrCreateRailItem(sites[i]);
+    if (rail.children[i] !== el) {
+      rail.insertBefore(el, rail.children[i] || null);
+    }
+  }
 }
 
 rail.addEventListener('keydown', e => {
@@ -575,11 +636,15 @@ modalConfirm.addEventListener('click', async () => {
     if (urlChanged) {
       s.faviconUrl = sanitizeFaviconUrl('', url);
     }
+    const existingFrame = frames.get(s.id);
+    if (existingFrame) {
+      existingFrame.title = name;
+    }
     closeForm();
     updateToolbarState();
     render();
     await save();
-    if (mobileChanged) {
+    if (mobileChanged || (urlChanged && s.mobile)) {
       await syncMobileHostsToBackground();
     }
     if ((urlChanged || mobileChanged) && frames.has(s.id)) {
@@ -589,14 +654,18 @@ modalConfirm.addEventListener('click', async () => {
   }
 
   const id = generateId();
+  const isMobile = inpMobile.checked;
   sites.push({
     id,
     name,
     url,
     faviconUrl: sanitizeFaviconUrl('', url),
-    mobile: inpMobile.checked
+    mobile: isMobile
   });
   closeForm();
+  if (isMobile) {
+    await syncMobileHostsToBackground();
+  }
   activate(id);
 });
 
@@ -609,27 +678,32 @@ inpUrl.addEventListener('keydown', e => {
 
 // --- Header & bottom bar actions ---
 curBtn.addEventListener('click', async () => {
-  const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-  const tab = tabs[0];
-  const url = tab && normalizeUrl(tab.url);
-  if (!url) {
-    showToast('Cannot add this page.');
-    return;
+  try {
+    const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs[0];
+    const url = tab && normalizeUrl(tab.url);
+    if (!url) {
+      showToast('Cannot add this page.');
+      return;
+    }
+
+    const existing = sites.find(s => (normalizeUrl(s.url) || s.url) === url);
+    if (existing) {
+      activate(existing.id);
+      return;
+    }
+
+    const hostname = extractHostname(url) || url;
+    const name = (tab.title && tab.title.trim()) || hostname;
+    const faviconUrl = sanitizeFaviconUrl(tab.favIconUrl, url);
+
+    const id = generateId();
+    sites.push({ id, name, url, faviconUrl, mobile: false });
+    activate(id);
+  } catch (err) {
+    console.error(err);
+    showToast('Failed to add current tab.');
   }
-
-  const existing = sites.find(s => s.url === url);
-  if (existing) {
-    activate(existing.id);
-    return;
-  }
-
-  const hostname = extractHostname(url) || url;
-  const name = (tab.title && tab.title.trim()) || hostname;
-  const faviconUrl = sanitizeFaviconUrl(tab.favIconUrl, url);
-
-  const id = generateId();
-  sites.push({ id, name, url, faviconUrl, mobile: false });
-  activate(id);
 });
 
 mobileBtn.addEventListener('click', async () => {
@@ -665,15 +739,12 @@ openTabBtn.addEventListener('click', () => {
 });
 
 // --- Live storage sync (from options page or background context menu) ---
-browser.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || (!changes.sites && !changes.activeId)) return;
-  if (inFlightSaves > 0) return;
-
-  const nextSites = changes.sites
-    ? migrateSites(changes.sites.newValue).migrated
+function applyStorageState(rawSites, rawActiveId) {
+  const nextSites = rawSites !== undefined
+    ? migrateSites(rawSites).migrated
     : sites;
-  const nextActiveId = changes.activeId
-    ? (changes.activeId.newValue || null)
+  const nextActiveId = rawActiveId !== undefined
+    ? (rawActiveId || null)
     : activeId;
 
   const sitesSame = JSON.stringify(nextSites) === JSON.stringify(sites);
@@ -681,15 +752,21 @@ browser.storage.onChanged.addListener((changes, area) => {
   if (sitesSame && activeSame) return;
 
   // Unload or reload frames for removed, URL-modified, or mobile-toggled sites
+  const prevMap = new Map(sites.map(s => [s.id, s]));
   const nextMap = new Map(nextSites.map(s => [s.id, s]));
   const mobileChangedIds = [];
-  for (const [id] of frames) {
-    const prev = sites.find(x => x.id === id);
+  for (const [id, frame] of frames) {
+    const prev = prevMap.get(id);
     const next = nextMap.get(id);
     if (!next || (prev && prev.url !== next.url)) {
       destroyFrame(id);
-    } else if (prev && Boolean(prev.mobile) !== Boolean(next.mobile)) {
-      mobileChangedIds.push(id);
+    } else {
+      if (frame.title !== next.name) {
+        frame.title = next.name;
+      }
+      if (prev && Boolean(prev.mobile) !== Boolean(next.mobile)) {
+        mobileChangedIds.push(id);
+      }
     }
   }
 
@@ -705,6 +782,32 @@ browser.storage.onChanged.addListener((changes, area) => {
   for (const id of mobileChangedIds) {
     reloadSite(id);
   }
+}
+
+async function syncFromStorage() {
+  try {
+    const r = await browser.storage.local.get(['sites', 'activeId']);
+    if (inFlightSaves > 0) {
+      pendingStorageSync = true;
+      return;
+    }
+    applyStorageState(r.sites ?? [], r.activeId ?? null);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || (!changes.sites && !changes.activeId)) return;
+  if (inFlightSaves > 0) {
+    pendingStorageSync = true;
+    return;
+  }
+
+  applyStorageState(
+    changes.sites ? changes.sites.newValue : undefined,
+    changes.activeId ? changes.activeId.newValue : undefined
+  );
 });
 
 // --- Initial boot ---
@@ -713,6 +816,10 @@ browser.storage.onChanged.addListener((changes, area) => {
   updateToolbarState();
   render();
   if (activeId && sites.some(s => s.id === activeId)) {
+    const activeSite = sites.find(s => s.id === activeId);
+    if (activeSite && activeSite.mobile) {
+      await syncMobileHostsToBackground();
+    }
     activate(activeId, false);
   }
 })();
