@@ -3,24 +3,89 @@
 <head>
   <meta charset="UTF-8">
   <title>Smart Sidebar — Settings</title>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
-  <h1>Smart Sidebar — Settings</h1>
+  <main class="page">
+    <header class="page-header">
+      <img class="app-icon" src="icons/icon48.svg" alt="" width="36" height="36">
+      <div class="header-text">
+        <h1>Smart Sidebar</h1>
+        <p class="subtitle">Appearance, saved sites, and backups</p>
+      </div>
+      <span id="version" class="version-pill"></span>
+    </header>
 
-  <h2>Saved sites</h2>
-  <div id="site-list"></div>
+    <section class="m3-card" aria-labelledby="appearance-heading">
+      <div class="card-header">
+        <h2 id="appearance-heading">Appearance</h2>
+        <span class="card-hint">Material You</span>
+      </div>
 
-  <div class="toolbar">
-    <button type="button" id="export-btn">Export JSON</button>
-    <button type="button" id="import-btn">Import JSON</button>
-    <input type="file" id="import-file" accept=".json" hidden>
-    <button type="button" class="danger" id="clear-all">Delete all sites</button>
-  </div>
+      <div class="setting-block">
+        <div class="setting-label">Theme mode</div>
+        <div class="m3-segmented" id="theme-mode-group" role="group" aria-label="Theme mode">
+          <button type="button" class="m3-segment active" data-mode="system" aria-pressed="true">System</button>
+          <button type="button" class="m3-segment" data-mode="light" aria-pressed="false">Light</button>
+          <button type="button" class="m3-segment" data-mode="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
 
-  <div id="status" role="status" hidden></div>
+      <div class="setting-block">
+        <div class="setting-label">Dynamic color palette</div>
+        <div class="palette-grid" id="theme-seed-group" role="group" aria-label="Accent color palette">
+          <button type="button" class="swatch-btn active" data-seed="indigo" aria-label="Indigo" aria-pressed="true" title="Indigo">
+            <span class="swatch-circle swatch-indigo"></span>
+            <span class="swatch-name">Indigo</span>
+          </button>
+          <button type="button" class="swatch-btn" data-seed="coral" aria-label="Coral" aria-pressed="false" title="Coral">
+            <span class="swatch-circle swatch-coral"></span>
+            <span class="swatch-name">Coral</span>
+          </button>
+          <button type="button" class="swatch-btn" data-seed="sage" aria-label="Sage" aria-pressed="false" title="Sage">
+            <span class="swatch-circle swatch-sage"></span>
+            <span class="swatch-name">Sage</span>
+          </button>
+          <button type="button" class="swatch-btn" data-seed="violet" aria-label="Violet" aria-pressed="false" title="Violet">
+            <span class="swatch-circle swatch-violet"></span>
+            <span class="swatch-name">Violet</span>
+          </button>
+          <button type="button" class="swatch-btn" data-seed="amber" aria-label="Amber" aria-pressed="false" title="Amber">
+            <span class="swatch-circle swatch-amber"></span>
+            <span class="swatch-name">Amber</span>
+          </button>
+        </div>
+      </div>
+    </section>
 
-  <p id="version" class="version-text"></p>
+    <section class="m3-card" aria-labelledby="sites-heading">
+      <div class="card-header">
+        <h2 id="sites-heading">Saved sites</h2>
+        <span id="site-count" class="count-pill">0</span>
+      </div>
+      <div id="site-list"></div>
+    </section>
+
+    <section class="m3-card" aria-labelledby="backup-heading">
+      <div class="card-header">
+        <h2 id="backup-heading">Backup &amp; data</h2>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="export-btn" class="m3-tonal-btn">
+          <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+          <span>Export JSON</span>
+        </button>
+        <button type="button" id="import-btn" class="m3-tonal-btn">
+          <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
+          <span>Import JSON</span>
+        </button>
+        <input type="file" id="import-file" accept=".json" hidden>
+        <button type="button" class="danger m3-outlined-danger" id="clear-all">Delete all sites</button>
+      </div>
+      <div id="status" role="status" hidden></div>
+    </section>
+  </main>
 
   <script src="utils.js"></script>
   <script src="options.js"></script>

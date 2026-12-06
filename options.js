@@ -18,6 +18,9 @@ const importFile = document.getElementById('import-file');
 const clearAllBtn = document.getElementById('clear-all');
 const statusEl = document.getElementById('status');
 const versionEl = document.getElementById('version');
+const siteCountEl = document.getElementById('site-count');
+const themeModeGroup = document.getElementById('theme-mode-group');
+const themeSeedGroup = document.getElementById('theme-seed-group');
 
 const failedFavicons = new Set();
 
@@ -27,6 +30,60 @@ let clearConfirmArmed = false;
 let renderSeq = 0;
 
 versionEl.textContent = `v${browser.runtime.getManifest().version}`;
+
+function applyTheme(seed = 'indigo', mode = 'system') {
+  const safeSeed = seed || 'indigo';
+  const safeMode = mode || 'system';
+  if (document.documentElement) {
+    document.documentElement.setAttribute('data-theme-seed', safeSeed);
+    document.documentElement.setAttribute('data-theme-mode', safeMode);
+  }
+  if (themeModeGroup) {
+    for (const btn of themeModeGroup.children) {
+      const active = btn.dataset && btn.dataset.mode === safeMode;
+      btn.classList.toggle('active', Boolean(active));
+      btn.setAttribute('aria-pressed', String(Boolean(active)));
+    }
+  }
+  if (themeSeedGroup) {
+    for (const btn of themeSeedGroup.children) {
+      const active = btn.dataset && btn.dataset.seed === safeSeed;
+      btn.classList.toggle('active', Boolean(active));
+      btn.setAttribute('aria-pressed', String(Boolean(active)));
+    }
+  }
+}
+
+async function initTheme() {
+  try {
+    const r = await browser.storage.local.get(['themeSeed', 'themeMode']);
+    applyTheme(r.themeSeed, r.themeMode);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+if (themeModeGroup) {
+  for (const btn of themeModeGroup.children) {
+    btn.addEventListener('click', async () => {
+      const mode = btn.dataset ? btn.dataset.mode : 'system';
+      const currentSeed = document.documentElement ? document.documentElement.getAttribute('data-theme-seed') : 'indigo';
+      applyTheme(currentSeed || 'indigo', mode);
+      await browser.storage.local.set({ themeMode: mode });
+    });
+  }
+}
+
+if (themeSeedGroup) {
+  for (const btn of themeSeedGroup.children) {
+    btn.addEventListener('click', async () => {
+      const seed = btn.dataset ? btn.dataset.seed : 'indigo';
+      const currentMode = document.documentElement ? document.documentElement.getAttribute('data-theme-mode') : 'system';
+      applyTheme(seed, currentMode || 'system');
+      await browser.storage.local.set({ themeSeed: seed });
+    });
+  }
+}
 
 function showStatus(msg, isError = false) {
   if (statusTimer) clearTimeout(statusTimer);
@@ -90,6 +147,7 @@ async function render() {
 
     const safeSites = migrateSites(sites).migrated;
 
+    if (siteCountEl) siteCountEl.textContent = String(safeSites.length);
     exportBtn.disabled = safeSites.length === 0;
     clearAllBtn.disabled = safeSites.length === 0;
     if (safeSites.length === 0) resetClearConfirm();
@@ -277,9 +335,16 @@ importFile.addEventListener('change', async () => {
 });
 
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.sites) {
+  if (area !== 'local') return;
+  if (changes.sites) {
     render();
+  }
+  if (changes.themeSeed || changes.themeMode) {
+    const nextSeed = changes.themeSeed ? changes.themeSeed.newValue : (document.documentElement && document.documentElement.getAttribute('data-theme-seed'));
+    const nextMode = changes.themeMode ? changes.themeMode.newValue : (document.documentElement && document.documentElement.getAttribute('data-theme-mode'));
+    applyTheme(nextSeed || 'indigo', nextMode || 'system');
   }
 });
 
+initTheme();
 render();

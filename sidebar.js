@@ -47,9 +47,20 @@ const modalConfirm = document.getElementById('modal-confirm');
 const modalCancel = document.getElementById('modal-cancel');
 const ctxMenu = document.getElementById('ctx-menu');
 const ctxMobile = document.getElementById('ctx-mobile');
+const ctxMobileLabel = document.getElementById('ctx-mobile-label');
+const formTitle = document.getElementById('form-title');
+const emptyAddBtn = document.getElementById('empty-add-btn');
+const emptyCurBtn = document.getElementById('empty-cur-btn');
 const toast = document.getElementById('toast');
 const toastMsg = document.getElementById('toast-msg');
 const toastUndo = document.getElementById('toast-undo');
+
+// --- Material You Theme ---
+function applyTheme(seed = 'indigo', mode = 'system') {
+  if (!document.documentElement) return;
+  document.documentElement.setAttribute('data-theme-seed', seed || 'indigo');
+  document.documentElement.setAttribute('data-theme-mode', mode || 'system');
+}
 
 // --- Toast notifications ---
 function hideToast() {
@@ -82,7 +93,8 @@ toastUndo.addEventListener('click', () => {
 // --- Storage helpers ---
 async function load() {
   try {
-    const r = await browser.storage.local.get(['sites', 'activeId']);
+    const r = await browser.storage.local.get(['sites', 'activeId', 'themeSeed', 'themeMode']);
+    applyTheme(r.themeSeed, r.themeMode);
     const { migrated, changed } = migrateSites(r.sites);
     sites = migrated;
     activeId = r.activeId || null;
@@ -135,6 +147,8 @@ function updateToolbarState() {
   mobileBtn.classList.toggle('active', isMobile);
   mobileBtn.setAttribute('aria-pressed', String(isMobile));
   urlText.textContent = activeSite ? activeSite.url : 'No site';
+  urlText.classList.toggle('copyable', hasActive);
+  urlText.title = hasActive ? `${activeSite.url} (click to copy)` : 'No site';
 }
 
 function clearActiveView() {
@@ -283,7 +297,12 @@ function showCtxMenu(e, siteId) {
   if (!s) return;
 
   ctxTargetId = siteId;
-  ctxMobile.textContent = s.mobile ? 'Mobile view ✓' : 'Mobile view';
+  const mobileText = s.mobile ? 'Mobile view ✓' : 'Mobile view';
+  if (ctxMobileLabel) {
+    ctxMobileLabel.textContent = mobileText;
+  } else {
+    ctxMobile.textContent = mobileText;
+  }
   document.getElementById('ctx-unload').disabled = !frames.has(siteId);
 
   ctxMenu.style.display = 'flex';
@@ -519,7 +538,7 @@ function getOrCreateRailItem(site) {
     const mTag = document.createElement('span');
     mTag.className = 'rail-mobile-tag';
     mTag.title = 'Mobile view enabled';
-    mTag.textContent = '📱';
+    mTag.textContent = 'M';
     entry.tabBtn.appendChild(mTag);
     entry.mobileTag = mTag;
   } else if (!site.mobile && entry.mobileTag) {
@@ -583,6 +602,7 @@ function openForm(site = null) {
     inpName.value = site.name;
     inpUrl.value = site.url;
     inpMobile.checked = Boolean(site.mobile);
+    if (formTitle) formTitle.textContent = 'Edit site';
     modalConfirm.textContent = 'Update';
     form.classList.add('open');
     inpName.focus();
@@ -598,6 +618,7 @@ function openForm(site = null) {
   inpName.value = '';
   inpUrl.value = 'https://';
   inpMobile.checked = false;
+  if (formTitle) formTitle.textContent = 'Add site';
   modalConfirm.textContent = 'Save';
   form.classList.add('open');
   inpName.focus();
@@ -719,7 +740,32 @@ mobileBtn.addEventListener('click', async () => {
 });
 
 reloadBtn.addEventListener('click', () => {
-  if (activeId) reloadSite(activeId);
+  if (!activeId) return;
+  reloadBtn.classList.remove('spinning');
+  void reloadBtn.offsetWidth;
+  reloadBtn.classList.add('spinning');
+  setTimeout(() => reloadBtn.classList.remove('spinning'), 450);
+  reloadSite(activeId);
+});
+
+if (emptyAddBtn) {
+  emptyAddBtn.addEventListener('click', () => addBtn.click());
+}
+
+if (emptyCurBtn) {
+  emptyCurBtn.addEventListener('click', () => curBtn.click());
+}
+
+urlText.addEventListener('click', async () => {
+  if (!activeId) return;
+  const s = sites.find(x => x.id === activeId);
+  if (!s) return;
+  try {
+    await navigator.clipboard.writeText(s.url);
+    showToast('URL copied');
+  } catch {
+    showToast('Failed to copy URL');
+  }
 });
 
 settingsBtn.addEventListener('click', () => {
@@ -798,7 +844,13 @@ async function syncFromStorage() {
 }
 
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || (!changes.sites && !changes.activeId)) return;
+  if (area !== 'local') return;
+  if (changes.themeSeed || changes.themeMode) {
+    const nextSeed = changes.themeSeed ? changes.themeSeed.newValue : (document.documentElement && document.documentElement.getAttribute('data-theme-seed'));
+    const nextMode = changes.themeMode ? changes.themeMode.newValue : (document.documentElement && document.documentElement.getAttribute('data-theme-mode'));
+    applyTheme(nextSeed || 'indigo', nextMode || 'system');
+  }
+  if (!changes.sites && !changes.activeId) return;
   if (inFlightSaves > 0) {
     pendingStorageSync = true;
     return;

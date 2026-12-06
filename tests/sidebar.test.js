@@ -264,6 +264,7 @@ function createDomEnvironment() {
     ['button', 'modal-cancel'],
     ['div', 'ctx-menu'],
     ['button', 'ctx-mobile'],
+    ['span', 'ctx-mobile-label'],
     ['button', 'ctx-unload'],
     ['button', 'ctx-open'],
     ['button', 'ctx-open-tab'],
@@ -271,6 +272,9 @@ function createDomEnvironment() {
     ['button', 'ctx-reload'],
     ['button', 'ctx-edit'],
     ['button', 'ctx-remove'],
+    ['span', 'form-title'],
+    ['button', 'empty-add-btn'],
+    ['button', 'empty-cur-btn'],
     ['div', 'toast'],
     ['span', 'toast-msg'],
     ['button', 'toast-undo']
@@ -279,8 +283,10 @@ function createDomEnvironment() {
 
   const docListeners = new Map();
   const winListeners = new Map();
+  const documentElement = createElement('html');
 
   const document = {
+    documentElement,
     getElementById: id => byId.get(id) || null,
     createElement: tag => createElement(tag),
     get activeElement() {
@@ -684,4 +690,33 @@ test('dragleave onto child element inside same rail-item does not clear drag-ove
 
   await item2.dispatchEvent('dragleave', { relatedTarget: rail });
   assert.equal(item2.classList.contains('drag-over'), false, 'drag-over should clear when leaving rail-item');
+});
+
+test('sidebar applies initial and live Material You theme tokens and copies active URL on url-text click', async () => {
+  let copiedUrl = null;
+  const h = createSidebarHarness({
+    initialStorage: {
+      themeSeed: 'coral',
+      themeMode: 'dark',
+      sites: [
+        { id: 's1', name: 'One', url: 'https://one.example/', faviconUrl: 'https://one.example/favicon.ico', mobile: false }
+      ],
+      activeId: 's1'
+    }
+  });
+  h.sandbox.navigator.clipboard.writeText = async val => {
+    copiedUrl = val;
+  };
+  await flushMicrotasks();
+
+  assert.equal(h.dom.document.documentElement.getAttribute('data-theme-seed'), 'coral');
+  assert.equal(h.dom.document.documentElement.getAttribute('data-theme-mode'), 'dark');
+
+  h.emitExternalStorageChange({ themeSeed: 'sage', themeMode: 'light' });
+  assert.equal(h.dom.document.documentElement.getAttribute('data-theme-seed'), 'sage');
+  assert.equal(h.dom.document.documentElement.getAttribute('data-theme-mode'), 'light');
+
+  await h.dom.byId.get('url-text').click();
+  assert.equal(copiedUrl, 'https://one.example/');
+  assert.equal(h.dom.byId.get('toast-msg').textContent, 'URL copied');
 });

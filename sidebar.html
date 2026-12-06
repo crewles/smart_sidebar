@@ -3,42 +3,96 @@
 <head>
   <meta charset="UTF-8">
   <title>Smart Sidebar</title>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="sidebar.css">
 </head>
 <body>
-  <header>
-    <b>Smart Sidebar</b>
-    <button type="button" id="add-btn" title="Add site" aria-label="Add site">+ Add</button>
-    <button type="button" id="cur-btn" class="icon-btn" title="Add current tab" aria-label="Add current tab">⊕</button>
-    <button type="button" id="mobile-btn" class="icon-btn" title="Toggle Mobile View" aria-label="Toggle Mobile View" aria-pressed="false" disabled>📱</button>
-    <button type="button" id="reload-btn" class="icon-btn" title="Reload active site" aria-label="Reload active site" disabled>↻</button>
-    <button type="button" id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+  <header class="m3-app-bar">
+    <div class="brand">
+      <img class="brand-icon" src="icons/icon48.svg" alt="" width="20" height="20">
+      <b>Smart Sidebar</b>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="add-btn" class="m3-tonal-pill" title="Add site" aria-label="Add site">
+        <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        <span>Add</span>
+      </button>
+      <button type="button" id="cur-btn" class="icon-btn" title="Add current tab" aria-label="Add current tab">
+        <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 7h-2v4H7v2h4v4h2v-4h4v-2h-4V7zm-1-5C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
+      </button>
+      <button type="button" id="mobile-btn" class="icon-btn" title="Toggle Mobile View" aria-label="Toggle Mobile View" aria-pressed="false" disabled>
+        <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>
+      </button>
+      <button type="button" id="reload-btn" class="icon-btn" title="Reload active site" aria-label="Reload active site" disabled>
+        <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+      </button>
+      <button type="button" id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">
+        <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.31-.07.63-.07.94s.02.63.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+      </button>
+    </div>
   </header>
 
-  <div id="add-form">
-    <input id="inp-name" type="text" placeholder="Name" aria-label="Site name" autocomplete="off">
-    <input id="inp-url" type="text" placeholder="https://example.com" aria-label="Site URL" autocomplete="off">
-    <label class="checkbox-row">
-      <input type="checkbox" id="inp-mobile">
-      <span>Mobile view (send mobile User-Agent)</span>
+  <div id="add-form" role="region" aria-labelledby="form-title">
+    <div class="form-header">
+      <span id="form-title">Add site</span>
+    </div>
+    <div class="m3-field">
+      <label class="m3-field-label" for="inp-name">Site name</label>
+      <input id="inp-name" type="text" placeholder="e.g. YouTube, Notion" aria-label="Site name" autocomplete="off">
+    </div>
+    <div class="m3-field">
+      <label class="m3-field-label" for="inp-url">Site URL</label>
+      <input id="inp-url" type="text" placeholder="https://example.com" aria-label="Site URL" autocomplete="off">
+    </div>
+    <label class="checkbox-row m3-switch-row">
+      <span class="m3-switch-copy">
+        <span class="m3-switch-title">Mobile view</span>
+        <span class="m3-switch-sub">Send mobile User-Agent</span>
+      </span>
+      <span class="m3-switch">
+        <input type="checkbox" id="inp-mobile">
+        <span class="m3-switch-track" aria-hidden="true"><span class="m3-switch-thumb"></span></span>
+      </span>
     </label>
     <div id="form-error" role="alert" hidden></div>
     <div class="row">
-      <button type="button" id="modal-confirm">Save</button>
-      <button type="button" id="modal-cancel">Cancel</button>
+      <button type="button" id="modal-cancel" class="m3-btn-text">Cancel</button>
+      <button type="button" id="modal-confirm" class="m3-btn-filled">Save</button>
     </div>
   </div>
 
   <div id="rail" role="tablist" aria-label="Saved sites"></div>
 
   <div id="frame-wrap">
-    <div id="empty">No site selected. Click "+ Add" or "⊕" to add one.</div>
+    <div id="empty">
+      <div class="empty-card">
+        <div class="empty-avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 16H5V5h5v14zm9 0h-7V5h7v14z"/></svg>
+        </div>
+        <h2 class="empty-title">Your sidebar is ready</h2>
+        <p class="empty-desc">Pin web apps, chats, or docs right alongside your tabs.</p>
+        <div class="empty-actions">
+          <button type="button" id="empty-add-btn" class="m3-btn-filled">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            <span>Add site</span>
+          </button>
+          <button type="button" id="empty-cur-btn" class="m3-tonal-pill">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 7h-2v4H7v2h4v4h2v-4h4v-2h-4V7zm-1-5C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
+            <span>Add current tab</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="url-bar">
-    <span id="url-text">No site</span>
-    <button type="button" id="home-btn" class="bar-btn" title="Reset to saved URL" aria-label="Reset to saved URL" disabled>⌂</button>
-    <button type="button" id="open-tab-btn" class="bar-btn" title="Open in new tab" aria-label="Open in new tab" disabled>↗</button>
+    <button type="button" id="url-text" class="url-pill" title="Click to copy URL">No site</button>
+    <button type="button" id="home-btn" class="bar-btn" title="Reset to saved URL" aria-label="Reset to saved URL" disabled>
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+    </button>
+    <button type="button" id="open-tab-btn" class="bar-btn" title="Open in new tab" aria-label="Open in new tab" disabled>
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 19H5V5h7V3H5a2 2 0 00-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>
+    </button>
   </div>
 
   <div id="toast" role="status" aria-live="polite" hidden>
@@ -47,16 +101,40 @@
   </div>
 
   <div id="ctx-menu" class="ctx-menu" role="menu" style="display:none">
-    <button type="button" class="ctx-item" id="ctx-open" role="menuitem">Open</button>
-    <button type="button" class="ctx-item" id="ctx-open-tab" role="menuitem">Open in new tab</button>
-    <button type="button" class="ctx-item" id="ctx-copy-url" role="menuitem">Copy URL</button>
+    <button type="button" class="ctx-item" id="ctx-open" role="menuitem">
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+      <span>Open</span>
+    </button>
+    <button type="button" class="ctx-item" id="ctx-open-tab" role="menuitem">
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 19H5V5h7V3H5a2 2 0 00-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>
+      <span>Open in new tab</span>
+    </button>
+    <button type="button" class="ctx-item" id="ctx-copy-url" role="menuitem">
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+      <span>Copy URL</span>
+    </button>
     <hr>
-    <button type="button" class="ctx-item" id="ctx-mobile" role="menuitem">Mobile view</button>
-    <button type="button" class="ctx-item" id="ctx-reload" role="menuitem">Reload</button>
-    <button type="button" class="ctx-item" id="ctx-unload" role="menuitem">Unload</button>
+    <button type="button" class="ctx-item" id="ctx-mobile" role="menuitem">
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>
+      <span id="ctx-mobile-label">Mobile view</span>
+    </button>
+    <button type="button" class="ctx-item" id="ctx-reload" role="menuitem">
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+      <span>Reload</span>
+    </button>
+    <button type="button" class="ctx-item" id="ctx-unload" role="menuitem">
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42A6.92 6.92 0 0119 12c0 3.87-3.13 7-7 7A6.995 6.995 0 017.58 6.58L6.17 5.17A8.932 8.932 0 003 12a9 9 0 0018 0c0-2.74-1.23-5.18-3.17-6.83z"/></svg>
+      <span>Unload</span>
+    </button>
     <hr>
-    <button type="button" class="ctx-item" id="ctx-edit" role="menuitem">Edit</button>
-    <button type="button" class="ctx-item danger" id="ctx-remove" role="menuitem">Remove</button>
+    <button type="button" class="ctx-item" id="ctx-edit" role="menuitem">
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 000-1.41l-2.34-2.34a.996.996 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+      <span>Edit</span>
+    </button>
+    <button type="button" class="ctx-item danger" id="ctx-remove" role="menuitem">
+      <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+      <span>Remove</span>
+    </button>
   </div>
 
   <script src="utils.js"></script>
