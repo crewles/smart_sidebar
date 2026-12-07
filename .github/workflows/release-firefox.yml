@@ -1,0 +1,110 @@
+name: Release to Firefox Add-ons (AMO)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Optional English release notes for AMO (defaults to git commits since previous tag)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-firefox
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify AMO secrets are configured
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::error::Missing AMO_JWT_ISSUER or AMO_JWT_SECRET repository secret."
+            exit 1
+          fi
+
+      - name: Validate manifest version
+        run: |
+          MANIFEST_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8')).version")
+          echo "Manifest version: $MANIFEST_VERSION"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+            if [ "$TAG_VERSION" != "$MANIFEST_VERSION" ]; then
+              echo "::error::Git tag ($GITHUB_REF_NAME) does not match manifest.json version ($MANIFEST_VERSION)."
+              exit 1
+            fi
+          fi
+
+      - name: Run unit tests
+        run: node --test tests
+
+      - name: Lint Firefox extension
+        run: npx --yes web-ext lint
+
+      - name: Prepare AMO metadata
+        env:
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          node <<'EOF'
+          const { execSync } = require('child_process');
+          const fs = require('fs');
+
+          let notes = (process.env.INPUT_RELEASE_NOTES || '').trim();
+          if (!notes) {
+            let prevTag = '';
+            try {
+              prevTag = execSync('git describe --tags --abbrev=0 HEAD^', {
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'ignore']
+              }).trim();
+            } catch {
+              prevTag = '';
+            }
+            const range = prevTag ? `${prevTag}..HEAD` : '-n 1';
+            notes = execSync(`git log ${range} --pretty=format:"- %s"`, {
+              encoding: 'utf8'
+            }).trim();
+          }
+
+          const payload = {
+            version: {
+              release_notes: {
+                'en-US': (notes || 'Bug fixes and improvements.').slice(0, 3500)
+              }
+            }
+          };
+
+          fs.writeFileSync('/tmp/amo-metadata.json', JSON.stringify(payload, null, 2));
+          EOF
+
+      - name: Submit extension to Firefox Add-ons (AMO)
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          npx --yes web-ext sign \
+            --channel=listed \
+            --api-key="$AMO_JWT_ISSUER" \
+            --api-secret="$AMO_JWT_SECRET" \
+            --amo-metadata=/tmp/amo-metadata.json \
+            --approval-timeout=0

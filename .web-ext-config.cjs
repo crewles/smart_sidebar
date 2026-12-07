@@ -1,5 +1,7 @@
 module.exports = {
   ignoreFiles: [
+    '.github',
+    '.github/**',
     'tests',
     'tests/**',
     'README.md',
