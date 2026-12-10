@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Smart Sidebar — 网页侧边栏与 Web Panel"
+  },
+  "extensionDescription": {
+    "message": "为 Firefox 带来 Vivaldi / Edge 风格的网页侧边栏。在侧边栏固定 ChatGPT、Notion、Telegram、WhatsApp 或任意网站：仅限侧边栏的 X-Frame-Options/CSP 绕过、保活不重载、移动视图、Material You 主题与零遥测。"
+  }
+}

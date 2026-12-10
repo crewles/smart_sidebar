@@ -12,3 +12,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Local research & reports
+research_notes/
+reports/

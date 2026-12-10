@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Smart Sidebar — Веб-панель и сайдбар"
+  },
+  "extensionDescription": {
+    "message": "Веб-панели в стиле Vivaldi и Edge для Firefox. Закрепляйте ChatGPT, Notion, Telegram, WhatsApp и любые сайты в боковой панели: точечный обход X-Frame-Options/CSP, keep-alive без перезагрузки, мобильный вид и нулевая телеметрия."
+  }
+}

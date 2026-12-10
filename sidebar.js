@@ -51,6 +51,7 @@ const ctxMobileLabel = document.getElementById('ctx-mobile-label');
 const formTitle = document.getElementById('form-title');
 const emptyAddBtn = document.getElementById('empty-add-btn');
 const emptyCurBtn = document.getElementById('empty-cur-btn');
+const presetChips = document.getElementById('preset-chips');
 const toast = document.getElementById('toast');
 const toastMsg = document.getElementById('toast-msg');
 const toastUndo = document.getElementById('toast-undo');
@@ -754,6 +755,37 @@ if (emptyAddBtn) {
 
 if (emptyCurBtn) {
   emptyCurBtn.addEventListener('click', () => curBtn.click());
+}
+
+if (presetChips) {
+  presetChips.addEventListener('click', async e => {
+    const btn = e.target && e.target.closest ? e.target.closest('.preset-chip') : null;
+    if (!btn) return;
+    const rawUrl = btn.dataset ? btn.dataset.url : '';
+    const url = normalizeUrl(rawUrl);
+    if (!url) return;
+
+    const existing = sites.find(s => (normalizeUrl(s.url) || s.url) === url);
+    if (existing) {
+      activate(existing.id);
+      return;
+    }
+
+    const name = (btn.dataset && btn.dataset.name) || extractHostname(url) || url;
+    const isMobile = btn.dataset && btn.dataset.mobile === 'true';
+    const id = generateId();
+    sites.push({
+      id,
+      name,
+      url,
+      faviconUrl: sanitizeFaviconUrl('', url),
+      mobile: isMobile
+    });
+    if (isMobile) {
+      await syncMobileHostsToBackground();
+    }
+    activate(id);
+  });
 }
 
 urlText.addEventListener('click', async () => {

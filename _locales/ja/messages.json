@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Smart Sidebar — Webパネル＆サイドバー"
+  },
+  "extensionDescription": {
+    "message": "FirefoxにVivaldi・Edge風のWebパネルを追加。ChatGPT、Notion、Telegram、WhatsAppなど任意のサイトをサイドバーに固定。サイドバー限定のX-Frame-Options/CSP回避、Keep-Alive保持、モバイル表示、ゼロテレメトリ。"
+  }
+}

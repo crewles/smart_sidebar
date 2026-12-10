@@ -628,6 +628,75 @@ header b {
   padding: 0 14px;
 }
 
+.empty-presets {
+  width: 100%;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty-presets-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.preset-chip {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--md-sys-shape-full);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
+    border-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
+    color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing);
+}
+
+.preset-chip:hover {
+  background: var(--md-sys-color-secondary-container);
+  border-color: transparent;
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.preset-chip:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.empty-shortcut {
+  margin-top: 14px;
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.empty-shortcut kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--md-sys-shape-xs);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+}
+
 /* --- Bottom URL Utility Bar --- */
 #url-bar {
   display: flex;

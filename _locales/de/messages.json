@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Smart Sidebar — Web-Panel & Seitenleiste"
+  },
+  "extensionDescription": {
+    "message": "Web-Panels wie in Vivaldi & Edge für Firefox. Pinne ChatGPT, Notion, Telegram, WhatsApp oder beliebige Websites in die Seitenleiste — mit gezieltem X-Frame-Options/CSP-Bypass, Keep-Alive, Mobilansicht und ohne Telemetrie."
+  }
+}

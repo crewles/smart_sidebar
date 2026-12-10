@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Smart Sidebar — Web Panel & Side View"
+  },
+  "extensionDescription": {
+    "message": "Vivaldi-style web panels & side view for Firefox. Pin ChatGPT, Notion, Telegram, WhatsApp, or any site in the sidebar — scoped X-Frame-Options/CSP bypass, keep-alive tabs, Mobile View, Material You themes, zero telemetry."
+  }
+}

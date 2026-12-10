@@ -72,15 +72,26 @@
         <h2 class="empty-title">Your sidebar is ready</h2>
         <p class="empty-desc">Pin web apps, chats, or docs right alongside your tabs.</p>
         <div class="empty-actions">
-          <button type="button" id="empty-add-btn" class="m3-btn-filled">
-            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-            <span>Add site</span>
-          </button>
-          <button type="button" id="empty-cur-btn" class="m3-tonal-pill">
+          <button type="button" id="empty-cur-btn" class="m3-btn-filled">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 7h-2v4H7v2h4v4h2v-4h4v-2h-4V7zm-1-5C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
             <span>Add current tab</span>
           </button>
+          <button type="button" id="empty-add-btn" class="m3-tonal-pill">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            <span>Add site</span>
+          </button>
         </div>
+        <div class="empty-presets" aria-label="Quick start presets">
+          <span class="empty-presets-label">Or try a quick preset</span>
+          <div class="preset-chips" id="preset-chips">
+            <button type="button" class="preset-chip" data-name="ChatGPT" data-url="https://chatgpt.com">ChatGPT</button>
+            <button type="button" class="preset-chip" data-name="Notion" data-url="https://www.notion.so">Notion</button>
+            <button type="button" class="preset-chip" data-name="Telegram" data-url="https://web.telegram.org">Telegram</button>
+            <button type="button" class="preset-chip" data-name="GitHub" data-url="https://github.com">GitHub</button>
+            <button type="button" class="preset-chip" data-name="YouTube" data-url="https://m.youtube.com" data-mobile="true">YouTube</button>
+          </div>
+        </div>
+        <p class="empty-shortcut">Toggle sidebar anytime with <kbd>Alt+Shift+S</kbd></p>
       </div>
     </div>
   </div>

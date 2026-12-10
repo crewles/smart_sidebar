@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Smart Sidebar — Painel Web e Barra Lateral"
+  },
+  "extensionDescription": {
+    "message": "Painéis web no estilo Vivaldi e Edge para Firefox. Fixe ChatGPT, Notion, Telegram, WhatsApp ou qualquer site na barra lateral: bypass isolado de X-Frame-Options/CSP, abas keep-alive, modo móvel e zero telemetria."
+  }
+}
