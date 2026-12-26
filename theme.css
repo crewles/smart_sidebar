@@ -13,18 +13,27 @@
 
   /* M3 Motion */
   --md-sys-motion-easing: cubic-bezier(0.2, 0, 0, 1);
-  --md-sys-motion-duration-short: 150ms;
-  --md-sys-motion-duration-medium: 240ms;
+  --md-sys-motion-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --md-sys-motion-duration-press: 120ms;
+  --md-sys-motion-duration-short: 160ms;
+  --md-sys-motion-duration-medium: 220ms;
 
   /* M3 State layer opacities */
   --md-sys-state-hover: 0.08;
   --md-sys-state-focus: 0.12;
   --md-sys-state-pressed: 0.12;
 
-  /* M3 Elevation */
-  --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
-  --md-sys-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.18);
-  --md-sys-elevation-3: 0 4px 12px 3px rgba(0, 0, 0, 0.14), 0 1px 4px rgba(0, 0, 0, 0.2);
+  /* Typography */
+  --md-sys-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --md-sys-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* M3 Elevation (consistent top-down light source, layered neutral shadows) */
+  --md-sys-elevation-1: 0 1px 2px rgba(20, 22, 30, 0.06), 0 1px 3px rgba(20, 22, 30, 0.08);
+  --md-sys-elevation-2: 0 2px 6px rgba(20, 22, 30, 0.08), 0 4px 14px rgba(20, 22, 30, 0.08);
+  --md-sys-elevation-3: 0 4px 10px rgba(20, 22, 30, 0.1), 0 10px 24px rgba(20, 22, 30, 0.14);
+
+  /* Subtle alpha border that adapts across tinted surfaces */
+  --md-sys-color-hairline: rgba(26, 27, 33, 0.1);
 
   /* Default Seed: Indigo (Light) */
   --md-sys-color-primary: #3b5ba9;
@@ -214,9 +223,10 @@
 :root[data-theme-mode="dark"] {
   color-scheme: dark;
 
-  --md-sys-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.45);
-  --md-sys-elevation-2: 0 3px 8px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.5);
-  --md-sys-elevation-3: 0 6px 16px 4px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.52);
+  --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.28), 0 1px 4px rgba(0, 0, 0, 0.32);
+  --md-sys-elevation-2: 0 3px 8px rgba(0, 0, 0, 0.32), 0 6px 18px rgba(0, 0, 0, 0.34);
+  --md-sys-elevation-3: 0 6px 14px rgba(0, 0, 0, 0.36), 0 12px 28px rgba(0, 0, 0, 0.44);
+  --md-sys-color-hairline: rgba(255, 255, 255, 0.09);
 
   /* Default Seed: Indigo (Dark) */
   --md-sys-color-primary: #b2c5ff;
@@ -400,9 +410,10 @@
 /* --- System Preference Dark Mode (when themeMode is unset or "system") --- */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme-mode="light"]) {
-    --md-sys-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.45);
-    --md-sys-elevation-2: 0 3px 8px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.5);
-    --md-sys-elevation-3: 0 6px 16px 4px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.52);
+    --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.28), 0 1px 4px rgba(0, 0, 0, 0.32);
+    --md-sys-elevation-2: 0 3px 8px rgba(0, 0, 0, 0.32), 0 6px 18px rgba(0, 0, 0, 0.34);
+    --md-sys-elevation-3: 0 6px 14px rgba(0, 0, 0, 0.36), 0 12px 28px rgba(0, 0, 0, 0.44);
+    --md-sys-color-hairline: rgba(255, 255, 255, 0.09);
 
     --md-sys-color-primary: #b2c5ff;
     --md-sys-color-on-primary: #002b73;
@@ -581,6 +592,11 @@
     --md-sys-color-inverse-on-surface: #382f28;
     --md-sys-color-inverse-primary: #8c4f19;
   }
+}
+
+::selection {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 
 @media (prefers-reduced-motion: reduce) {

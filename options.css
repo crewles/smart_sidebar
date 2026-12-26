@@ -5,13 +5,15 @@
 }
 
 body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--md-sys-font-sans);
   font-size: 13px;
   line-height: 1.45;
   background: var(--md-sys-color-surface);
   color: var(--md-sys-color-on-surface);
-  padding: 20px 16px 32px;
+  padding: 24px 16px 40px;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
 }
 
 .page {
@@ -42,6 +44,7 @@ body {
   height: 36px;
   border-radius: 10px;
   flex-shrink: 0;
+  box-shadow: var(--md-sys-elevation-1);
 }
 
 .header-text {
@@ -52,8 +55,9 @@ body {
 h1 {
   font-size: 18px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--md-sys-color-on-surface);
+  text-wrap: balance;
 }
 
 .subtitle {
@@ -65,21 +69,24 @@ h1 {
   padding: 4px 10px;
   border-radius: var(--md-sys-shape-full);
   background: var(--md-sys-color-surface-container-high);
+  border: 1px solid var(--md-sys-color-hairline);
   color: var(--md-sys-color-on-surface-variant);
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
 /* M3 Cards */
 .m3-card {
   background: var(--md-sys-color-surface-container-low);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-hairline);
   border-radius: var(--md-sys-shape-xl);
-  padding: 16px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  box-shadow: var(--md-sys-elevation-1);
 }
 
 .card-header {
@@ -110,6 +117,7 @@ h2 {
   color: var(--md-sys-color-on-secondary-container);
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -179,6 +187,10 @@ button:focus-visible {
   background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
 }
 
+.m3-segment:active {
+  transform: scale(0.97);
+}
+
 .m3-segment.active {
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
@@ -200,7 +212,7 @@ button:focus-visible {
   padding: 0 12px 0 8px;
   border-radius: var(--md-sys-shape-full);
   background: var(--md-sys-color-surface-container);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-hairline);
   font-size: 12px;
   font-weight: 500;
   color: var(--md-sys-color-on-surface-variant);
@@ -211,11 +223,16 @@ button:focus-visible {
   color: var(--md-sys-color-on-surface);
 }
 
+.swatch-btn:active {
+  transform: scale(0.97);
+}
+
 .swatch-btn.active {
   background: var(--md-sys-color-primary-container);
   border-color: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary-container);
   font-weight: 600;
+  box-shadow: var(--md-sys-elevation-1);
 }
 
 .swatch-circle {
@@ -247,8 +264,8 @@ button:focus-visible {
   padding: 10px 12px;
   border-radius: var(--md-sys-shape-md);
   background: var(--md-sys-color-surface-container-lowest);
-  border: 1px solid var(--md-sys-color-outline-variant);
-  transition: background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing);
+  border: 1px solid var(--md-sys-color-hairline);
+  transition: background-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing);
 }
 
 .row:hover {
@@ -355,6 +372,12 @@ button:focus-visible {
   filter: brightness(0.96);
 }
 
+.m3-tonal-btn:active:not(:disabled),
+button.danger.m3-outlined-danger:active:not(:disabled),
+.row > button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 button.danger.m3-outlined-danger {
   margin-left: auto;
   height: 36px;
@@ -418,17 +441,19 @@ button.danger.confirming:hover:not(:disabled) {
 .about-shortcut {
   font-size: 12px;
   color: var(--md-sys-color-on-surface-variant);
-  line-height: 1.5;
+  line-height: 1.55;
+  text-wrap: pretty;
 }
 
 .about-shortcut kbd,
 .about-shortcut code {
   display: inline-block;
   padding: 1px 6px;
-  border-radius: var(--md-sys-shape-xs);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 5px;
+  border: 1px solid var(--md-sys-color-hairline);
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-font-mono);
   font-size: 11px;
   font-weight: 600;
 }
@@ -443,18 +468,30 @@ button.danger.confirming:hover:not(:disabled) {
 .m3-link-pill {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   height: 32px;
   padding: 0 13px;
   border-radius: var(--md-sys-shape-full);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-hairline);
   background: var(--md-sys-color-surface-container-lowest);
   color: var(--md-sys-color-primary);
   font-size: 12px;
   font-weight: 600;
   text-decoration: none;
   transition:
-    background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    border-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing);
+    background-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    border-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    transform var(--md-sys-motion-duration-press) var(--md-sys-motion-easing);
+}
+
+.m3-link-pill .m3-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.m3-link-subtle {
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .m3-link-pill:hover {
@@ -463,7 +500,25 @@ button.danger.confirming:hover:not(:disabled) {
   color: var(--md-sys-color-on-primary-container);
 }
 
+.m3-link-pill:active {
+  transform: scale(0.97);
+}
+
 .m3-link-pill:focus-visible {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  body {
+    padding: 16px 12px 28px;
+  }
+
+  .m3-card {
+    padding: 14px;
+  }
+
+  button.danger.m3-outlined-danger {
+    margin-left: 0;
+  }
 }

@@ -8,12 +8,14 @@ html,
 body {
   width: 100%;
   height: 100%;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--md-sys-font-sans);
   font-size: 13px;
   line-height: 1.4;
   background: var(--md-sys-color-surface);
   color: var(--md-sys-color-on-surface);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
 }
 
 body {
@@ -30,27 +32,31 @@ body {
   display: block;
 }
 
-button {
+button,
+a.bar-btn {
   font: inherit;
   color: inherit;
   background: transparent;
   border: none;
   cursor: pointer;
+  text-decoration: none;
   transition:
-    background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    border-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
+    background-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    border-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
     box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing);
+    opacity var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    transform var(--md-sys-motion-duration-press) var(--md-sys-motion-easing);
 }
 
 button:disabled {
-  opacity: 0.38;
+  opacity: 0.36;
   cursor: default;
   pointer-events: none;
 }
 
 button:focus-visible,
+a:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
@@ -65,7 +71,7 @@ header.m3-app-bar {
   height: 48px;
   padding: 0 10px;
   background: var(--md-sys-color-surface-container);
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  border-bottom: 1px solid var(--md-sys-color-hairline);
   flex-shrink: 0;
 }
 
@@ -82,12 +88,13 @@ header.m3-app-bar {
   height: 20px;
   border-radius: 6px;
   flex-shrink: 0;
+  box-shadow: var(--md-sys-elevation-1);
 }
 
 header b {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--md-sys-color-on-surface);
   white-space: nowrap;
   overflow: hidden;
@@ -98,6 +105,14 @@ header b {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
+}
+
+.bar-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--md-sys-color-hairline);
   flex-shrink: 0;
 }
 
@@ -173,6 +188,10 @@ header b {
   background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
 }
 
+.m3-btn-text:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 /* M3 Circular Icon Button */
 .icon-btn {
   display: inline-flex;
@@ -187,6 +206,10 @@ header b {
 .icon-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
   color: var(--md-sys-color-on-surface);
+}
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .icon-btn.active {
@@ -210,11 +233,11 @@ header b {
 /* --- M3 Add / Edit Sheet --- */
 #add-form {
   display: none;
-  margin: 8px;
-  padding: 12px;
+  margin: 8px 10px;
+  padding: 14px;
   border-radius: var(--md-sys-shape-lg);
   background: var(--md-sys-color-surface-container-high);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-hairline);
   box-shadow: var(--md-sys-elevation-2);
   gap: 10px;
   flex-direction: column;
@@ -223,7 +246,7 @@ header b {
 
 #add-form.open {
   display: flex;
-  animation: m3-sheet-in var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing);
+  animation: m3-sheet-in var(--md-sys-motion-duration-medium) var(--md-sys-motion-ease-out);
 }
 
 @keyframes m3-sheet-in {
@@ -270,9 +293,11 @@ header b {
   font: inherit;
   color: var(--md-sys-color-on-surface);
   background: var(--md-sys-color-surface-container-lowest);
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-sys-shape-md);
-  transition: border-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing);
+  border: 1px solid var(--md-sys-color-hairline);
+  border-radius: 10px;
+  transition:
+    border-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    box-shadow var(--md-sys-motion-duration-press) var(--md-sys-motion-easing);
 }
 
 #add-form input:not([type="checkbox"])::placeholder {
@@ -397,8 +422,8 @@ header b {
   gap: 6px;
   padding: 8px 10px;
   background: var(--md-sys-color-surface-container-low);
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
-  max-height: 98px;
+  border-bottom: 1px solid var(--md-sys-color-hairline);
+  max-height: 120px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--md-sys-color-outline-variant) transparent;
@@ -416,17 +441,18 @@ header b {
   gap: 4px;
   height: 30px;
   padding: 0 6px 0 8px;
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-hairline);
   border-radius: var(--md-sys-shape-md);
   background: var(--md-sys-color-surface-container-lowest);
   color: var(--md-sys-color-on-surface-variant);
   user-select: none;
   max-width: 176px;
   transition:
-    background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    border-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing);
+    background-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    border-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
+    transform var(--md-sys-motion-duration-press) var(--md-sys-motion-easing);
 }
 
 .rail-tab {
@@ -455,10 +481,14 @@ header b {
 
 .rail-item.active {
   background: var(--md-sys-color-secondary-container);
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 26%, transparent);
   color: var(--md-sys-color-on-secondary-container);
   font-weight: 600;
   box-shadow: var(--md-sys-elevation-1);
+}
+
+.rail-item:active:not(.dragging) {
+  transform: scale(0.97);
 }
 
 .rail-item.dragging {
@@ -525,6 +555,7 @@ header b {
 }
 
 .rail-item .x {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -535,8 +566,14 @@ header b {
   color: var(--md-sys-color-on-surface-variant);
   font-size: 14px;
   line-height: 1;
-  opacity: 0.7;
+  opacity: 0.6;
   flex-shrink: 0;
+}
+
+.rail-item .x::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 .rail-item:hover .x,
@@ -547,6 +584,10 @@ header b {
 .rail-item .x:hover {
   color: var(--md-sys-color-on-error-container);
   background: var(--md-sys-color-error-container);
+}
+
+.rail-item .x:active {
+  transform: scale(0.92);
 }
 
 /* --- Frame Container & M3 Empty State --- */
@@ -569,7 +610,10 @@ header b {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 18px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--md-sys-color-outline-variant) transparent;
 }
 
 .empty-card {
@@ -577,43 +621,49 @@ header b {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  max-width: 280px;
-  padding: 24px 18px;
+  width: 100%;
+  max-width: 288px;
+  padding: 24px 18px 20px;
   border-radius: var(--md-sys-shape-xl);
   background: var(--md-sys-color-surface-container-low);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-hairline);
+  box-shadow: var(--md-sys-elevation-1);
 }
 
 .empty-avatar {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--md-sys-shape-lg);
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   background: var(--md-sys-color-primary-container);
   color: var(--md-sys-color-on-primary-container);
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 14px;
+  box-shadow: var(--md-sys-elevation-1);
 }
 
 .empty-avatar svg {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   fill: currentColor;
 }
 
 .empty-title {
   font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--md-sys-color-on-surface);
   margin-bottom: 6px;
+  text-wrap: balance;
 }
 
 .empty-desc {
   font-size: 12px;
   color: var(--md-sys-color-on-surface-variant);
-  line-height: 1.45;
+  line-height: 1.5;
   margin-bottom: 18px;
+  text-wrap: pretty;
 }
 
 .empty-actions {
@@ -656,22 +706,27 @@ header b {
   height: 28px;
   padding: 0 11px;
   border-radius: var(--md-sys-shape-full);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-hairline);
   background: var(--md-sys-color-surface-container-lowest);
   color: var(--md-sys-color-on-surface-variant);
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   transition:
-    background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    border-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing),
-    color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing);
+    background-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    border-color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    color var(--md-sys-motion-duration-press) var(--md-sys-motion-easing),
+    transform var(--md-sys-motion-duration-press) var(--md-sys-motion-easing);
 }
 
 .preset-chip:hover {
   background: var(--md-sys-color-secondary-container);
   border-color: transparent;
   color: var(--md-sys-color-on-secondary-container);
+}
+
+.preset-chip:active {
+  transform: scale(0.96);
 }
 
 .preset-chip:focus-visible {
@@ -688,11 +743,12 @@ header b {
 .empty-shortcut kbd {
   display: inline-block;
   padding: 1px 6px;
-  border-radius: var(--md-sys-shape-xs);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 5px;
+  border: 1px solid var(--md-sys-color-hairline);
+  box-shadow: 0 1px 0 var(--md-sys-color-hairline);
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
-  font-family: inherit;
+  font-family: var(--md-sys-font-mono);
   font-size: 10px;
   font-weight: 600;
 }
@@ -701,11 +757,11 @@ header b {
 #url-bar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   height: 36px;
   padding: 0 8px;
   background: var(--md-sys-color-surface-container);
-  border-top: 1px solid var(--md-sys-color-outline-variant);
+  border-top: 1px solid var(--md-sys-color-hairline);
   flex-shrink: 0;
 }
 
@@ -717,6 +773,8 @@ header b {
   padding: 4px 8px;
   border-radius: var(--md-sys-shape-full);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em;
   color: var(--md-sys-color-on-surface-variant);
   white-space: nowrap;
   overflow: hidden;
@@ -733,7 +791,12 @@ header b {
   color: var(--md-sys-color-on-surface);
 }
 
+#url-text.copyable:active {
+  transform: scale(0.99);
+}
+
 .bar-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -744,6 +807,12 @@ header b {
   flex-shrink: 0;
 }
 
+.bar-btn::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+
 .bar-btn .m3-icon {
   width: 16px;
   height: 16px;
@@ -752,6 +821,25 @@ header b {
 .bar-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
   color: var(--md-sys-color-on-surface);
+}
+
+.bar-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+/* Unobtrusive GitHub link in bottom utility bar */
+.bar-link-subtle {
+  opacity: 0.48;
+}
+
+.bar-link-subtle .m3-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.bar-link-subtle:hover,
+.bar-link-subtle:focus-visible {
+  opacity: 1;
 }
 
 /* --- M3 Snackbar (#toast) --- */
@@ -772,7 +860,7 @@ header b {
   box-shadow: var(--md-sys-elevation-3);
   font-size: 12px;
   font-weight: 500;
-  animation: m3-snackbar-in var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing);
+  animation: m3-snackbar-in var(--md-sys-motion-duration-medium) var(--md-sys-motion-ease-out);
 }
 
 @keyframes m3-snackbar-in {
@@ -803,6 +891,10 @@ header b {
   background: color-mix(in srgb, var(--md-sys-color-inverse-primary) 16%, transparent);
 }
 
+#toast-undo:active {
+  transform: scale(0.96);
+}
+
 #toast-undo[hidden] {
   display: none;
 }
@@ -814,11 +906,11 @@ header b {
   display: flex;
   flex-direction: column;
   background: var(--md-sys-color-surface-container);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-hairline);
   border-radius: var(--md-sys-shape-md);
   box-shadow: var(--md-sys-elevation-2);
   min-width: 196px;
-  padding: 6px 4px;
+  padding: 6px;
 }
 
 .ctx-item {
@@ -827,8 +919,8 @@ header b {
   gap: 10px;
   width: 100%;
   text-align: left;
-  padding: 8px 12px;
-  border-radius: var(--md-sys-shape-sm);
+  padding: 8px 10px;
+  border-radius: 8px;
   font-size: 13px;
   color: var(--md-sys-color-on-surface);
   white-space: nowrap;
@@ -844,6 +936,10 @@ header b {
 .ctx-item:focus-visible:not(:disabled) {
   background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
   outline: none;
+}
+
+.ctx-item:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .ctx-item.danger {
@@ -869,4 +965,15 @@ header b {
   border: none;
   border-top: 1px solid var(--md-sys-color-outline-variant);
   margin: 4px 8px;
+}
+
+@media (max-width: 365px) {
+  header.m3-app-bar .m3-tonal-pill {
+    width: 32px;
+    padding: 0;
+  }
+
+  header.m3-app-bar .m3-tonal-pill span {
+    display: none;
+  }
 }
